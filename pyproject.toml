@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ziptit"
+version = "0.2.0"
+description = "Dependency-free ZIP command for everyday folder and file packaging"
+readme = "README.md"
+requires-python = ">=3.8"
+
+[project.scripts]
+zipit = "zipit:main"
+
+[tool.setuptools]
+py-modules = ["zipit"]

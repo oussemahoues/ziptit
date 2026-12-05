@@ -1,56 +1,49 @@
 # zipit
 
-A lightweight command-line ZIP utility for archiving the current directory, selected files, folders, or a mixture of both. Run `zipit` from any directory after installation.
+A small, dependency-free ZIP command for everyday packaging. Run `zipit` inside a directory to archive it, or pass files and folders. Version 0.2.0.
 
-## Requirements
+## Install
 
-- Python 3.8 or later.
-- Windows (Command Prompt or PowerShell), Linux, or macOS.
-- No third-party Python packages or external ZIP programs are required.
+Requires Python 3.8 or later. No third-party runtime packages or external ZIP programs.
 
-## Files
+### Recommended: pipx (Windows, Linux, macOS)
 
-| File | Purpose |
-| --- | --- |
-| `zipit.py` | Python compression utility. |
-| `zipit.cmd` | Windows launcher. Keep it beside `zipit.py`. |
-| `README.md` | Installation and usage documentation. |
+With Python, Git and pipx installed:
 
-## Installation
-
-### Windows
-
-1. Save `zipit.py` and `zipit.cmd` in the same folder.
-2. Open PowerShell in that folder.
-3. Run the following commands to install both files in your personal `bin` directory and add it to your user PATH:
-
-```powershell
-$bin = Join-Path $HOME "bin"
-New-Item -ItemType Directory -Force -Path $bin | Out-Null
-Copy-Item .\zipit.py, .\zipit.cmd -Destination $bin
-
-$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-if (($userPath -split ";") -notcontains $bin) {
-    [Environment]::SetEnvironmentVariable(
-        "Path", ("$userPath;$bin").Trim(";"), "User"
-    )
-}
-$env:Path = "$bin;$env:Path"
+```sh
+pipx install git+https://github.com/oussemahoues/ziptit.git
+zipit --version
 ```
 
-4. Verify the installation:
+If the command is not on PATH, run `pipx ensurepath` and open a new terminal. Update with `pipx upgrade ziptit`; remove with `pipx uninstall ziptit`.
+
+### Windows: no pipx required
+
+Clone the repository or download and extract its ZIP. In PowerShell inside the extracted directory:
 
 ```powershell
+.\install.ps1
+```
+
+The installer copies `zipit.py` and `zipit.cmd` into `$HOME\bin` and adds that directory to your user PATH without requiring administrator privileges. It updates a prior manual installation in that location. If PowerShell blocks the script, inspect it first and use the manual commands below rather than weakening system-wide execution policy. Choose one installation method to avoid duplicate commands.
+
+```powershell
+$bin = Join-Path $HOME 'bin'
+New-Item -ItemType Directory -Force -Path $bin | Out-Null
+Copy-Item .\zipit.py, .\zipit.cmd -Destination $bin
+$userPath = [Environment]::GetEnvironmentVariable('Path','User')
+if (($userPath -split ';') -notcontains $bin) {
+    [Environment]::SetEnvironmentVariable('Path', ("$userPath;$bin").Trim(';'), 'User')
+}
+$env:Path = "$bin;$env:Path"
 zipit --help
 ```
 
-The launcher tries `py -3` when the Windows Python launcher is available; otherwise it uses `python`. Install Python first if neither command is available. New terminal sessions will use the updated user PATH.
+The launcher uses `py -3` if available, otherwise `python`. To uninstall, remove `$HOME\bin\zipit.py` and `$HOME\bin\zipit.cmd`; keep the PATH entry if it contains other tools.
 
-### Linux and macOS
+### Linux/macOS: manual installation
 
-Open a terminal in the directory containing `zipit.py` and run:
-
-```bash
+```sh
 mkdir -p "$HOME/.local/bin"
 cp zipit.py "$HOME/.local/bin/zipit"
 chmod +x "$HOME/.local/bin/zipit"
@@ -58,163 +51,84 @@ export PATH="$HOME/.local/bin:$PATH"
 zipit --help
 ```
 
-To retain the PATH setting in future terminal sessions, add the following line to your shell startup file (for example, `~/.bashrc` for Bash or `~/.zshrc` for interactive Zsh):
-
-```bash
-export PATH="$HOME/.local/bin:$PATH"
-```
-
-### Run without installing
-
-You can also invoke the script directly:
-
-```bash
-python3 /path/to/zipit.py --help
-```
-
-On Windows:
-
-```powershell
-py -3 "C:\path\to\zipit.py" --help
-```
+Add the export to your shell startup file (`~/.bashrc` or `~/.zshrc`) for future sessions. Remove with `rm "$HOME/.local/bin/zipit"`. Alternatively, run `python3 /path/to/zipit.py` without installing.
 
 ## Usage
 
 ```text
-zipit [paths ...] [-o ZIP]
-zipit --help
+zipit [paths ...] [options]
 ```
-
-| Argument | Description |
-| --- | --- |
-| `paths` | Zero or more file or directory paths. Defaults to the current directory. |
-| `-o ZIP`, `--output ZIP` | Custom output file path. Appends `.zip` if omitted. The target must not already exist. |
-| `-h`, `--help` | Display built-in help and exit. |
-
-### Examples
 
 | Command | Result |
 | --- | --- |
-| `zipit` | Archive the current directory. |
-| `zipit .` | Same as above. |
-| `zipit Project` | Archive the `Project` directory. |
-| `zipit report.pdf` | Archive one file as `report.pdf.zip`. |
-| `zipit report.pdf notes.txt` | Archive both files as `archive.zip`. |
-| `zipit Project report.pdf` | Archive a directory and a file together. |
-| `zipit "*.pdf"` | Archive files matching a wildcard pattern. |
-| `zipit "My Project"` | Archive a path containing spaces. |
-| `zipit -o backup.zip` | Archive the current directory as `backup.zip` inside it. |
-| `zipit Project -o release.zip` | Archive `Project` to `release.zip` in the current directory. |
-| `zipit -o ../backup.zip` | Archive the current directory to the parent directory. |
-| `zipit file.txt -o bundle` | Create `bundle.zip`. |
-| `zipit --help` | Show command-line help. |
+| `zipit` or `zipit .` | Archive the current directory beside it. |
+| `zipit Project` | Archive a selected directory. |
+| `zipit report.pdf` | Create `report.pdf.zip`. |
+| `zipit a.pdf b.txt Project` | Bundle mixed inputs into `archive.zip`. |
+| `zipit "*.pdf"` | Match files using a wildcard. |
+| `zipit "My Project"` | Handle paths with spaces. |
+| `zipit -o backup.zip` | Set the output name/path. |
+| `zipit --share` | Opt into a sharing exclusion preset. |
+| `zipit --exclude "*.bak" --exclude "drafts"` | Exclude custom patterns. |
+| `zipit --contents` | Omit the enclosing directory (one folder only). |
+| `zipit --date` | Append local date/time, e.g. `Project_2026-12-05_120700.zip`. |
+| `zipit --reveal` | Request File Explorer/Finder or open the containing directory on Linux. |
+| `zipit --share --dry-run` | Preview included/excluded paths and destination without writing. |
+| `zipit --share --date --reveal` | Create a timestamped sharing archive and locate it. |
+| `zipit --version` | Show installed version. |
+| `zipit --help` or `zipit -h` | Show all options. |
 
-Use quotes around paths containing spaces. Quoting a wildcard lets `zipit` perform the matching itself, consistently across supported shells. Absolute and relative paths are supported. To pass a filename starting with a hyphen, use a path such as `./-notes.txt`.
+Quote paths with spaces and glob patterns for consistent shell behavior. Use `./-filename` for names starting with a hyphen. Options can be combined; `--dry-run` always suppresses creation and reveal. `--contents` requires exactly one directory; nested directory structures are preserved.
 
-### Archive the current directory
-
-For example, if you are working inside `Projects/MyProject`:
-
-```text
-Projects/
-└── MyProject/
-    ├── document.pdf
-    └── script.py
-```
-
-Run:
-
-```bash
-zipit
-```
-
-The result is:
-
-```text
-Projects/
-├── MyProject/
-│   ├── document.pdf
-│   └── script.py
-└── MyProject.zip
-```
-
-The archive retains the `MyProject/` directory as its top-level entry. Original files remain unchanged.
-
-## Output location and naming
+## Where the ZIP goes
 
 | Input | Default output |
 | --- | --- |
-| Current directory | Parent directory, named `<directory>.zip`. |
-| One directory | Beside that directory, named `<directory>.zip`. |
-| One file | Beside that file, named `<filename-with-extension>.zip`. |
-| Multiple distinct inputs | `archive.zip` in the current working directory. |
-| Explicit `-o` path | The supplied location, relative to the current directory unless absolute. |
+| Current directory / one directory | Beside the directory, named `Folder.zip`. |
+| Single file | Beside the file, named `file.ext.zip`. |
+| Multiple inputs | `archive.zip` in the current working directory. |
+| `-o PATH` | The explicit path relative to the working directory (or absolute). |
 
-For example, if `Project.zip` already exists, the default naming logic tries `Project-2.zip`, `Project-3.zip`, and so on. An explicitly specified output path is never automatically renamed or overwritten; choose a different name if it already exists.
+The normal archive retains each source's outer name. With `--contents`, entries start inside the source folder. `-o` appends `.zip` if needed; its parent must exist. `--date` also applies to custom output names. Automatic names get `-2`, `-3`, etc. if needed; explicit output names must not already exist. Original files are not modified. A newly created ZIP is never included in itself; older archives in a selected directory are included unless excluded.
 
-The parent directory of a custom output path must already exist.
+## Share preset and filters
 
-## Compression behavior and safeguards
-
-- Standard ZIP format with DEFLATE compression at level 6 and ZIP64 support for large archives.
-- Recursively includes directory contents, hidden files and empty directories when archiving a directory.
-- Preserves source names and directory structure inside the archive; absolute source paths are not used as ZIP entry names.
-- Scans inputs before opening the output archive, preventing the newly created archive from including itself during normal operation.
-- Rejects conflicting archive entry names and unsupported symbolic links or directory junctions encountered during traversal.
-- Attempts to remove incomplete output if compression fails or is interrupted.
-- Reports the output path, entry count and archive size on success.
-- Returns exit status `0` on success, `1` on handled compression or input errors, and normally `2` on invalid command-line syntax.
-
-Existing archives, hidden configuration files, `.git` directories, credentials and other files inside a selected directory are included unless they fall outside the selected inputs. Review the source directory before sharing an archive. There is no exclusion filter, password protection, encryption, or incremental backup mode. Wildcard matching does not necessarily select hidden files; archiving the directory itself includes them. Filesystem roots are not supported. Avoid changing source files while compression is running.
-
-## Help and troubleshooting
-
-Run either of the following at any time:
-
-```bash
-zipit --help
-zipit -h
-```
-
-Built-in help:
+`--share` is opt-in, never the default. It prunes directories named `.git`, `.svn`, `.hg`, `.venv`, `venv`, `node_modules`, `__pycache__`, `.pytest_cache`, `.mypy_cache`, or `.ruff_cache` (case-insensitive), and excludes these filename patterns (case-insensitive):
 
 ```text
-usage: zipit [-h] [-o ZIP] [paths ...]
-
-ZIP the current folder, or any specified files and folders.
-
-positional arguments:
-  paths             Files or folders (default: current folder)
-
-options:
-  -h, --help        show this help message and exit
-  -o, --output ZIP  Output ZIP path; must not exist
-
-Examples: zipit | zipit myfolder | zipit a.txt b.pdf -o bundle.zip
+.env .env.* .npmrc .pypirc .netrc id_rsa id_ed25519
+*.pem *.key *.p12 *.pfx *.log *.pyc *.pyo .DS_Store Thumbs.db
 ```
+
+Some of these files may be legitimate deliverables. To keep any of them, omit `--share` and use your own `--exclude` options. Custom exclusions are case-sensitive shell-style glob patterns matched against both basename and full archive-relative path (use `/` separators). A matching directory and all its descendants are skipped; `--exclude` is repeatable. A trailing `/` is accepted. A directory's name is omitted from the archive-relative path in `--contents` mode. An exclusion count represents items or pruned subtrees, not the number of all descendants. If filters leave no files and exclude at least one item, the command fails rather than quietly creating an empty deliverable.
+
+**Not a secret scanner:** the preset does not inspect file contents or guarantee that credentials, confidential data or unnecessary files are absent. Review the preview/archive before sharing. Normal `zipit` includes hidden files, credentials, existing ZIPs and other readable source contents unless explicitly excluded.
+
+## Feedback and reliability
+
+- Terminal progress by completed entries (not bytes); a large single file may take time between updates. Redirected output receives the final summary rather than progress animation.
+- Success shows the absolute ZIP path, file and entry counts, exclusions, original and archive sizes, space saved (which may be negative), and elapsed time.
+- Standard DEFLATE compression at level 6, ZIP64 support, explicit empty directories, and original relative structure. No encryption or incremental backups.
+- Existing output is never overwritten. Scans sources before opening the output exclusively. Rejects unsupported symbolic links, junctions and conflicting archive names; excluded subtrees are not traversed. Does not support filesystem roots. Do not modify source files during compression.
+- Attempts to delete incomplete archives after handled errors or interruption. Exit codes: 0 success, 1 input/compression error, 2 invalid syntax. A failed file-manager launch does not invalidate the ZIP; the output path remains available. On headless systems, omit `--reveal`.
+
+## Troubleshooting
 
 | Problem | Resolution |
 | --- | --- |
-| Command not recognized / command not found | Check that the installation directory is on PATH; restart the terminal if necessary. |
-| Python not found | Install Python 3.8 or later and make it available on PATH. |
-| No matching file or folder | Check the path, spelling, current directory, and wildcard pattern. |
-| Output already exists | Choose a different `-o` filename or omit `-o` to use automatic numbering. |
-| Conflicting ZIP entry | Archive the common parent directory or choose inputs with distinct archive paths. |
-| Symbolic link or directory junction not supported | Select the actual target directory or regular files instead. |
-| Permission denied | Select readable source files and a writable output directory. |
+| Command not found | Check PATH, open a new terminal, or run the Python file directly. |
+| Python not found | Install Python 3.8+ and ensure `py -3` or `python`/`python3` works. |
+| No matching input | Check path, quoting, current directory and wildcard. |
+| Output already exists | Choose another `-o` path or let automatic numbering work. |
+| Conflicting entry names | Archive the common parent or select distinct names. |
+| No files remain after exclusions | Preview and narrow your filters or omit the share preset. |
+| Unsupported link or permission error | Select the actual readable source and writable destination. |
+| File manager does not open | Use the absolute archive path shown on success. |
 
-## Uninstall
+## Development
 
-On Windows, remove `zipit.py` and `zipit.cmd` from your personal `bin` directory:
-
-```powershell
-Remove-Item (Join-Path $HOME 'bin\zipit.py'), (Join-Path $HOME 'bin\zipit.cmd')
+```sh
+python -m unittest discover -s tests -v
 ```
 
-On Linux or macOS:
-
-```bash
-rm "$HOME/.local/bin/zipit"
-```
-
-Keep the personal `bin` directory on PATH if it contains other utilities.
+The tests use only the Python standard library. Windows installer and file-manager behavior require native platform validation.
