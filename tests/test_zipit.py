@@ -114,7 +114,7 @@ class ZipitTests(unittest.TestCase):
 
     def test_help_and_version(self):
         self.assertIn('--share', self.run_zipit('--help').stdout)
-        self.assertEqual(self.run_zipit('--version').stdout.strip(), 'zipit 0.2.0')
+        self.assertEqual(self.run_zipit('--version').stdout.strip(), 'zipit 0.3.0')
 
     def test_cleanup_after_failure(self):
         dest = self.base / 'failed.zip'

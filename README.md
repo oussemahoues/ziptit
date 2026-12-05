@@ -1,6 +1,6 @@
 # zipit
 
-A small, dependency-free ZIP command for everyday packaging. Run `zipit` inside a directory to archive it, or pass files and folders. Version 0.2.0.
+A small, dependency-free ZIP command for everyday packaging. Run `zipit` inside a directory to archive it, or pass files and folders. Version 0.3.0.
 
 ## Install
 
@@ -75,10 +75,34 @@ zipit [paths ...] [options]
 | `zipit --reveal` | Request File Explorer/Finder or open the containing directory on Linux. |
 | `zipit --share --dry-run` | Preview included/excluded paths and destination without writing. |
 | `zipit --share --date --reveal` | Create a timestamped sharing archive and locate it. |
+| `zipit --verify` | Read the finished archive and check its entries, sizes and CRCs. |
+| `zipit --copy` | Copy the absolute ZIP path as plain text to the clipboard. |
+| `zipit -q` or `zipit --quiet` | Print only the absolute ZIP path on successful creation. |
+| `zipit --share --verify --copy` | Create a filtered archive, verify it, and copy its path. |
 | `zipit --version` | Show installed version. |
 | `zipit --help` or `zipit -h` | Show all options. |
 
-Quote paths with spaces and glob patterns for consistent shell behavior. Use `./-filename` for names starting with a hyphen. Options can be combined; `--dry-run` always suppresses creation and reveal. `--contents` requires exactly one directory; nested directory structures are preserved.
+Quote paths with spaces and glob patterns for consistent shell behavior. Use `./-filename` for names starting with a hyphen. Options can be combined; `--dry-run` always displays the preview and suppresses creation, verification, clipboard copy and reveal (even with `--quiet`). `--contents` requires exactly one directory; nested directory structures are preserved.
+
+### Verified sharing and scripting
+
+```sh
+zipit --share --verify --copy --reveal
+```
+
+Verification reopens the finished ZIP, compares its entry names and uncompressed sizes against the scanned manifest, and reads every entry to check its CRC. This adds read/decompression time. It detects corruption and certain input changes, but does not prove source-file identity, confidentiality, authenticity or malware safety. On verification failure, zipit attempts to remove the failed archive and returns exit code 1 before any copy or reveal action.
+
+Clipboard copy uses PowerShell on Windows, `pbcopy` on macOS, or `wl-copy` (Wayland), `xclip` / `xsel` (X11) on Linux. A graphical session and one supported utility are required; there are no additional Python dependencies. The copied value is a path, not the file itself. Paste it into a file picker or terminal as appropriate. If clipboard copy or file-manager launch fails, zipit keeps the archive and warns on stderr; exit code 0 still means archive creation (and optional verification) succeeded.
+
+```sh
+archive=$(zipit --verify --quiet)
+```
+
+```powershell
+$archive = zipit --verify --quiet
+```
+
+Quiet mode suppresses normal summaries, progress and success messages for copy/reveal, while retaining warnings and errors on stderr. The archive path remains on stdout; check the exit code before using it. `--help`, `--version` and `--dry-run` still produce their requested output.
 
 ## Where the ZIP goes
 
@@ -110,7 +134,7 @@ Some of these files may be legitimate deliverables. To keep any of them, omit `-
 - Success shows the absolute ZIP path, file and entry counts, exclusions, original and archive sizes, space saved (which may be negative), and elapsed time.
 - Standard DEFLATE compression at level 6, ZIP64 support, explicit empty directories, and original relative structure. No encryption or incremental backups.
 - Existing output is never overwritten. Scans sources before opening the output exclusively. Rejects unsupported symbolic links, junctions and conflicting archive names; excluded subtrees are not traversed. Does not support filesystem roots. Do not modify source files during compression.
-- Attempts to delete incomplete archives after handled errors or interruption. Exit codes: 0 success, 1 input/compression error, 2 invalid syntax. A failed file-manager launch does not invalidate the ZIP; the output path remains available. On headless systems, omit `--reveal`.
+- Attempts to delete incomplete archives after handled errors or interruption. Exit codes: 0 success, 1 input/compression error, 2 invalid syntax. Verification failures also return 1. A failed clipboard or file-manager action does not invalidate the ZIP; the output path remains available. On headless systems, omit `--copy` and `--reveal`.
 
 ## Troubleshooting
 
@@ -124,6 +148,8 @@ Some of these files may be legitimate deliverables. To keep any of them, omit `-
 | No files remain after exclusions | Preview and narrow your filters or omit the share preset. |
 | Unsupported link or permission error | Select the actual readable source and writable destination. |
 | File manager does not open | Use the absolute archive path shown on success. |
+| Clipboard copy fails | Copy the displayed path manually, or install a supported clipboard utility and use a desktop session. |
+| Verification fails | Check storage health and free space; stop changing the source files and retry. |
 
 ## Development
 
@@ -131,4 +157,4 @@ Some of these files may be legitimate deliverables. To keep any of them, omit `-
 python -m unittest discover -s tests -v
 ```
 
-The tests use only the Python standard library. Windows installer and file-manager behavior require native platform validation.
+The tests use only the Python standard library. GitHub Actions is configured for Linux, Windows and macOS, including Python 3.8 compatibility and installed CLI smoke tests. Clipboard and file-manager dispatch are mock-tested; interactive desktop behavior requires native validation.

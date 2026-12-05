@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
 """Create a ZIP of the current folder or selected files and folders."""
 import argparse
+import base64
 from datetime import datetime
 import fnmatch
 import glob
 import os
 from pathlib import Path
+import shutil
 import stat
 import subprocess
 import sys
 import time
 import zipfile
+import zlib
 
-VERSION = '0.2.0'
+VERSION = '0.3.0'
 SHARE_DIRS = {'.git', '.svn', '.hg', '.venv', 'venv', 'node_modules', '__pycache__',
               '.pytest_cache', '.mypy_cache', '.ruff_cache'}
 SHARE_FILES = ('.env', '.env.*', '.npmrc', '.pypirc', '.netrc', 'id_rsa', 'id_ed25519',
@@ -138,6 +141,52 @@ def reveal(target):
     subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def verify_archive(target, entries):
+    """Check the ZIP manifest and read every entry to verify its CRC."""
+    expected = [(name, size) for _, name, size in entries]
+    with zipfile.ZipFile(target, 'r') as archive:
+        actual = [(info.filename, info.file_size) for info in archive.infolist()]
+        if actual != expected:
+            raise zipfile.BadZipFile('ZIP entries or sizes differ from the scanned inputs')
+        bad = archive.testzip()
+        if bad is not None:
+            raise zipfile.BadZipFile(f'ZIP integrity check failed for {bad}')
+
+
+def copy_path(target):
+    """Copy a path as plain text, without a shell or runtime Python dependencies."""
+    payload = str(target).encode('utf-8')
+    commands = []
+    if sys.platform == 'win32':
+        # Base64 keeps arbitrary path characters out of PowerShell source syntax.
+        encoded = base64.b64encode(payload).decode('ascii')
+        script = ("$ErrorActionPreference = 'Stop'; Set-Clipboard -Value "
+                  "([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + encoded + "')))")
+        ps = base64.b64encode(script.encode('utf-16-le')).decode('ascii')
+        for exe in ('powershell.exe', 'pwsh.exe'):
+            commands.append(([exe, '-NoProfile', '-NonInteractive', '-EncodedCommand', ps], b''))
+    elif sys.platform == 'darwin':
+        commands.append((['pbcopy'], payload))
+    elif sys.platform.startswith('linux'):
+        if os.environ.get('WAYLAND_DISPLAY'):
+            commands.append((['wl-copy', '--type', 'text/plain;charset=utf-8'], payload))
+        if os.environ.get('DISPLAY'):
+            commands.extend([(['xclip', '-selection', 'clipboard'], payload),
+                             (['xsel', '--clipboard', '--input'], payload)])
+    failures = []
+    for command, data in commands:
+        if not shutil.which(command[0]):
+            continue
+        try:
+            subprocess.run(command, input=data, check=True, timeout=10,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+        except (OSError, subprocess.SubprocessError) as exc:
+            failures.append(f'{command[0]}: {exc.__class__.__name__}')
+    detail = '; '.join(failures) or 'no supported clipboard utility or desktop session found'
+    raise RuntimeError(f'{detail}. Copy the archive path manually.')
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog='zipit', description='ZIP the current folder, or selected files and folders.',
@@ -150,10 +199,13 @@ def main(argv=None):
     parser.add_argument('--date', action='store_true', help='Append local date and time to output name')
     parser.add_argument('--reveal', action='store_true', help='Reveal archive in file manager after creation')
     parser.add_argument('--dry-run', action='store_true', help='Preview archive and exclusions; write nothing')
+    parser.add_argument('--verify', action='store_true', help='Read back ZIP entries and check sizes and CRCs')
+    parser.add_argument('--copy', action='store_true', help='Copy the absolute ZIP path to the system clipboard')
+    parser.add_argument('-q', '--quiet', action='store_true', help='Print only the archive path on success; keep warnings and errors on stderr')
     parser.add_argument('--version', action='version', version=f'%(prog)s {VERSION}')
     args = parser.parse_intermixed_args(argv)
     created, target = False, None
-    interactive = sys.stderr.isatty()
+    interactive = sys.stderr.isatty() and not args.quiet
     start = time.monotonic()
     try:
         sources = sources_from(args.paths)
@@ -185,8 +237,12 @@ def main(argv=None):
                         last = now
         if interactive and entries:
             print(file=sys.stderr)
+        if args.verify:
+            if interactive:
+                print('Verifying ZIP...', file=sys.stderr)
+            verify_archive(target, entries)
         result = target.stat().st_size
-    except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, KeyboardInterrupt) as exc:
+    except (OSError, ValueError, RuntimeError, EOFError, zlib.error, zipfile.BadZipFile, KeyboardInterrupt) as exc:
         if created and target is not None:
             try:
                 target.unlink()
@@ -194,16 +250,30 @@ def main(argv=None):
                 print(f'Could not remove incomplete ZIP: {cleanup}', file=sys.stderr)
         print(f'\nzipit: {exc or "Interrupted"}', file=sys.stderr)
         return 1
-    print(f'Created: {target}')
-    print(f'Files: {count} | Entries: {len(entries)} | Excluded items/subtrees: {len(skipped)}')
-    saved = f' | Space saved: {100*(1-result/total):.1f}%' if total else ''
-    print(f'Input: {human_size(total)} | ZIP: {human_size(result)}{saved} | Elapsed: {time.monotonic()-start:.2f}s')
+    if args.quiet:
+        print(target)
+    else:
+        print(f'Created: {target}')
+        print(f'Files: {count} | Entries: {len(entries)} | Excluded items/subtrees: {len(skipped)}')
+        saved = f' | Space saved: {100*(1-result/total):.1f}%' if total else ''
+        print(f'Input: {human_size(total)} | ZIP: {human_size(result)}{saved} | Elapsed: {time.monotonic()-start:.2f}s')
+        if args.verify:
+            print('ZIP verified: entry names, sizes and CRCs.')
     if args.share:
-        print('Share preset used; review the archive before sending. Not a secret scanner.')
+        print('Share preset used; review the archive before sending. Not a secret scanner.',
+              file=sys.stderr if args.quiet else sys.stdout)
+    if args.copy:
+        try:
+            copy_path(target)
+            if not args.quiet:
+                print('Archive path copied to clipboard.')
+        except (OSError, ValueError, RuntimeError) as exc:
+            print(f'ZIP created, but clipboard copy failed: {exc}', file=sys.stderr)
     if args.reveal:
         try:
             reveal(target)
-            print('File manager requested.')
+            if not args.quiet:
+                print('File manager requested.')
         except OSError as exc:
             print(f'ZIP created, but could not open file manager: {exc}', file=sys.stderr)
     return 0
