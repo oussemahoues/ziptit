@@ -2,6 +2,13 @@
 
 Distribution/repository name: `ziptit`. Installed command: `zipit`.
 
+## 1.3.0 — development candidate (unreleased)
+
+- Add repeatable `--exclude-from FILE`: UTF-8/BOM, trimmed lines, comments and blank lines, combined with inline patterns and optional share preset. Invalid pattern files stop before writing output.
+- Add explicit `backup SOURCE --to DIRECTORY [--previous SNAPSHOT]` and `restore SNAPSHOT -o NEW_DIRECTORY`, with canonical versioned manifests and SHA-256 content hashes. Support complete baselines, changed-file increments, deletion records, directory-only changes, branches and no-change runs.
+- Validate every predecessor, scope, transition, path and payload before creating an increment or publishing a restored tree. Preserve immutable previous archives, no-clobber staging, consent and hard chain budgets. No encrypted backup chains, automatic pruning, scheduler or cloud service. Saved encryption fails closed unless plaintext is explicitly authorized.
+- Include `zipit_backup.py` in wheel and manual installation; update CLI help, docs, agent skill and release gate. Windows acceptance of inherited v1.2 and new v1.3 changes remains outstanding.
+
 ## 1.2.0 — unreleased P1+P2 candidate
 
 ### Reliability and safety (P1)
@@ -21,7 +28,7 @@ Distribution/repository name: `ziptit`. Installed command: `zipit`.
 
 - Windows local validation is required, including real AES and 7-Zip interoperability and targeted P1/P2 tests. Native Explorer/clipboard and storage testing remain pending. Linux/macOS native validation is deferred; no GitHub Actions requirement.
 - This is not a published stable release. Version tagging follows acceptance. License selection is an owner decision; no license has been assumed.
-- Reusable exclusion files and incremental backup remain planned for v1.3.
+- Reusable exclusion files and incremental backup are scoped to v1.3.
 
 ## 1.1.0 — released
 

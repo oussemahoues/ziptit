@@ -27,7 +27,7 @@ import zlib
 import zipit_desktop as desktop
 from zipit_desktop import OperationCancelled, copy_files
 
-VERSION = '1.2.0'
+VERSION = '1.3.0'
 AES_BACKEND_VERSION = '0.4.0'
 LARGE_BYTES = 5 * 1024 ** 3
 LARGE_ENTRIES = 50_000
@@ -400,7 +400,25 @@ def excluded(path, name, share, patterns):
             any(fnmatch.fnmatchcase(lower, pattern) for pattern in SHARE_FILES))
 
 
-def manifest(sources, contents=False, share=False, patterns=(), on_progress=None, snapshots=None):
+def exclusion_patterns(patterns, files):
+    """Read explicit UTF-8 pattern files before any archive output is created."""
+    result = list(patterns)
+    for filename in files:
+        path = Path(filename).expanduser()
+        try:
+            if kind(path) != 'file':
+                raise ValueError('Expected a regular file')
+            with path.open('r', encoding='utf-8-sig') as stream:
+                for line in stream:
+                    pattern = line.strip()
+                    if pattern and not pattern.startswith('#'):
+                        result.append(pattern)
+        except (OSError, UnicodeError, ValueError) as exc:
+            raise ValueError(f'Cannot read exclusion file {path}: {exc}') from None
+    return result
+
+
+def manifest(sources, contents=False, share=False, patterns=(), on_progress=None, snapshots=None, allow_empty=False):
     entries, skipped, names = [], [], {}
     policy = EntryPolicy(MAX_READ_ENTRIES)
     total = 0
@@ -440,7 +458,7 @@ def manifest(sources, contents=False, share=False, patterns=(), on_progress=None
             if category == 'dir':
                 children = sorted(path.iterdir(), key=lambda p: p.name, reverse=True)
                 stack.extend((child, name + '/' + child.name) for child in children)
-    if (not entries or not any(not name.endswith('/') for _, name, _ in entries)) and skipped:
+    if not allow_empty and (not entries or not any(not name.endswith('/') for _, name, _ in entries)) and skipped:
         raise ValueError('No files remain after exclusions. Review your filters.')
     return entries, skipped
 
@@ -1257,6 +1275,9 @@ def main(argv=None, *, password_prompt=None, confirmation_prompt=None):
         return settings_command(argv[1:])
     if argv and argv[0] == 'explorer':
         return explorer_command(argv[1:])
+    if argv and argv[0] in ('backup', 'restore'):
+        import zipit_backup
+        return zipit_backup.command(sys.modules[__name__], argv[0], argv[1:], confirmation_prompt)
     if argv and argv[0] == 'doctor':
         return doctor_command(argv[1:])
     if argv and argv[0] in ('--explorer-zip', '--explorer-extract', '--explorer-encrypt'):
@@ -1269,8 +1290,10 @@ def main(argv=None, *, password_prompt=None, confirmation_prompt=None):
                     '  zipit Project --encrypt     Password-protect\n'
                     '  zipit --extract a.zip b.zip Unpack into new folders\n'
                     '  zipit settings              Inspect saved preferences\n'
-                    '  zipit doctor                Diagnose the installation',
-        epilog='Windows Explorer: zipit explorer install. Paths named settings, explorer or doctor: prefix ./ or use an absolute path.')
+                    '  zipit doctor                Diagnose the installation\n'
+                    '  zipit backup --help         Create incremental snapshots\n'
+                    '  zipit restore --help        Restore a verified snapshot',
+        epilog='Windows Explorer: zipit explorer install. Paths named settings, explorer, doctor, backup or restore: prefix ./ or use an absolute path.')
     parser.add_argument('paths', nargs='*', help='Files or folders (default: current folder); additional ZIPs with --extract')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--list', dest='list_zip', metavar='ZIP', help='List archive entries without extracting')
@@ -1279,6 +1302,7 @@ def main(argv=None, *, password_prompt=None, confirmation_prompt=None):
     parser.add_argument('-o', '--output', metavar='PATH', help='Output ZIP or extraction directory; must not exist')
     parser.add_argument('--share', action='store_true', default=None, help='Exclude common clutter and sensitive filenames (not a security scan)')
     parser.add_argument('--exclude', action='append', default=[], metavar='GLOB', help='Exclude matching archive paths or basenames; repeatable')
+    parser.add_argument('--exclude-from', action='append', default=[], metavar='FILE', help='Read UTF-8 exclusion patterns from a file; repeatable')
     parser.add_argument('--contents', action='store_true', help='Archive one directory without its outer folder')
     parser.add_argument('--date', action='store_true', default=None, help='Append local date and time to output name')
     parser.add_argument('--reveal', action='store_true', default=None, help='Reveal archive in file manager after creation')
@@ -1304,7 +1328,7 @@ def main(argv=None, *, password_prompt=None, confirmation_prompt=None):
         parser.error('--copy-file requires a Windows desktop session')
     archive_mode = any(x is not None for x in (args.list_zip, args.check_zip, args.extract_zip))
     if archive_mode:
-        if args.share or args.exclude or args.contents or args.date or args.verify or args.encrypt or args.level is not None:
+        if args.share or args.exclude or args.exclude_from or args.contents or args.date or args.verify or args.encrypt or args.level is not None:
             parser.error('Archive operations cannot be combined with compression options')
         if args.extract_zip is None and (args.paths or args.output is not None or args.copy or args.copy_file or args.reveal or args.dry_run):
             parser.error('Extra inputs, -o, --copy, --reveal and --dry-run require compression or --extract')
@@ -1359,6 +1383,7 @@ def main(argv=None, *, password_prompt=None, confirmation_prompt=None):
     interactive = sys.stderr.isatty() and not args.quiet
     start = time.monotonic()
     try:
+        args.exclude = exclusion_patterns(args.exclude, args.exclude_from)
         desktop.checkpoint('Resolving selected paths')
         sources = sources_from(args.paths)
         output_plan = destination(sources, args.output, args.date, plan=True)

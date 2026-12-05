@@ -1,6 +1,6 @@
 # zipit
 
-A small ZIP companion for everyday packaging, inspection and extraction, with optional AES password protection. Run `zipit` inside a directory to archive it, or pass files and folders. Version 1.2.0 P1+P2 release candidate (not yet promoted to stable). The v1.1 Windows release gate passed: 85 tests passed, one environmental skip. Re-run the strict local release gate for the new candidate before promotion.
+A small ZIP companion for everyday packaging, inspection and extraction, with optional AES password protection. Run `zipit` inside a directory to archive it, or pass files and folders. Version 1.3.0 development candidate, built on the committed v1.2 P1+P2 candidate. Neither v1.2 nor v1.3 has passed Windows release acceptance; the published stable baseline remains v1.1.0. Re-run the strict local release gate before promotion.
 
 ## Install
 
@@ -25,12 +25,12 @@ Clone the repository or download and extract its ZIP. In PowerShell inside the e
 .\install.ps1
 ```
 
-The installer copies `zipit.py`, `zipit_desktop.py` and `zipit.cmd` into `$HOME\bin` and adds that directory to your user PATH without requiring administrator privileges. It updates a prior manual installation in that location. If PowerShell blocks the script, inspect it first and use the manual commands below rather than weakening system-wide execution policy. Choose one installation method to avoid duplicate commands.
+The installer copies `zipit.py`, `zipit_desktop.py`, `zipit_backup.py` and `zipit.cmd` into `$HOME\bin` and adds that directory to your user PATH without requiring administrator privileges. It updates a prior manual installation in that location. If PowerShell blocks the script, inspect it first and use the manual commands below rather than weakening system-wide execution policy. Choose one installation method to avoid duplicate commands.
 
 ```powershell
 $bin = Join-Path $HOME 'bin'
 New-Item -ItemType Directory -Force -Path $bin | Out-Null
-Copy-Item .\zipit.py, .\zipit_desktop.py, .\zipit.cmd -Destination $bin
+Copy-Item .\zipit.py, .\zipit_desktop.py, .\zipit_backup.py, .\zipit.cmd -Destination $bin
 $userPath = [Environment]::GetEnvironmentVariable('Path','User')
 if (($userPath -split ';') -notcontains $bin) {
     [Environment]::SetEnvironmentVariable('Path', ("$userPath;$bin").Trim(';'), 'User')
@@ -39,7 +39,7 @@ $env:Path = "$bin;$env:Path"
 zipit --help
 ```
 
-The launcher uses `py -3` if available, otherwise `python`. To uninstall, first run `zipit explorer uninstall` if you installed the Send To shortcuts, then remove `$HOME\bin\zipit.py`, `$HOME\bin\zipit_desktop.py` and `$HOME\bin\zipit.cmd`; keep the PATH entry if it contains other tools.
+The launcher uses `py -3` if available, otherwise `python`. To uninstall, first run `zipit explorer uninstall` if you installed the Send To shortcuts, then remove `$HOME\bin\zipit.py`, `$HOME\bin\zipit_desktop.py`, `$HOME\bin\zipit_backup.py` and `$HOME\bin\zipit.cmd`; keep the PATH entry if it contains other tools.
 
 ### Linux/macOS: manual installation
 
@@ -47,12 +47,13 @@ The launcher uses `py -3` if available, otherwise `python`. To uninstall, first 
 mkdir -p "$HOME/.local/bin"
 cp zipit.py "$HOME/.local/bin/zipit"
 cp zipit_desktop.py "$HOME/.local/bin/zipit_desktop.py"
+cp zipit_backup.py "$HOME/.local/bin/zipit_backup.py"
 chmod +x "$HOME/.local/bin/zipit"
 export PATH="$HOME/.local/bin:$PATH"
 zipit --help
 ```
 
-Add the export to your shell startup file (`~/.bashrc` or `~/.zshrc`) for future sessions. Remove both files with `rm "$HOME/.local/bin/zipit" "$HOME/.local/bin/zipit_desktop.py"`. Alternatively, run `python3 /path/to/zipit.py` with `zipit_desktop.py` beside it. Do not mix helper modules from different versions.
+Add the export to your shell startup file (`~/.bashrc` or `~/.zshrc`) for future sessions. Remove the three files with `rm "$HOME/.local/bin/zipit" "$HOME/.local/bin/zipit_desktop.py" "$HOME/.local/bin/zipit_backup.py"`. Alternatively, run `python3 /path/to/zipit.py` with both helper modules beside it. Do not mix helper modules from different versions.
 
 ## Usage
 
@@ -71,6 +72,7 @@ zipit [paths ...] [options]
 | `zipit -o backup.zip` | Set the output name/path. |
 | `zipit --share` | Opt into a sharing exclusion preset. |
 | `zipit --exclude "*.bak" --exclude "drafts"` | Exclude custom patterns. |
+| `zipit Project --exclude-from rules.txt` | Read reusable exclusion patterns (repeatable). |
 | `zipit --contents` | Omit the enclosing directory (one folder only). |
 | `zipit --date` | Append local date/time, e.g. `Project_2026-12-05_120700.zip`. |
 | `zipit --reveal` | Request File Explorer/Finder or open the containing directory on Linux. |
@@ -90,10 +92,13 @@ zipit [paths ...] [options]
 | `zipit settings` | Display effective settings, built-in defaults and source. |
 | `zipit explorer install` | Add Windows Explorer Send To ZIP, Extract and password-protected ZIP actions. |
 | `zipit doctor` | Read-only installation, PATH, settings, AES and Explorer diagnostics. |
+| `zipit backup Project --to Backups` | Create a complete, verified plaintext backup snapshot. |
+| `zipit backup Project --to Backups --previous SNAPSHOT` | Extend the specified backup chain. |
+| `zipit restore SNAPSHOT -o Restored` | Restore a verified snapshot chain into a new directory. |
 | `zipit --version` | Show installed version. |
 | `zipit --help` or `zipit -h` | Show all options. |
 
-Quote paths with spaces and glob patterns for consistent shell behavior. Use `./-filename` for names starting with a hyphen. Options can be combined; `--dry-run` always displays the preview and suppresses creation, verification, clipboard copy and reveal (even with `--quiet`). `--contents` requires exactly one directory; nested directory structures are preserved.
+Quote paths with spaces and glob patterns for consistent shell behavior. Use `./-filename` for names starting with a hyphen. Ordinary ZIP options can be combined; ordinary `--dry-run` always displays the preview and suppresses creation, verification, clipboard copy and reveal (even with `--quiet`). Backup/restore previews are read-only but verify existing chain data. Use `./backup` or `./restore` to archive a literal path with a reserved subcommand name. `--contents` requires exactly one directory; nested directory structures are preserved.
 
 ### Accidental large-archive protection
 
@@ -220,7 +225,7 @@ zipit settings reset
 | `level` | `6` | DEFLATE compression level, 0-9. |
 | `encrypt` | `false` | Request AES password protection when creating archives; passwords are never saved. |
 
-Explicit command-line options override saved preferences, which override the built-in defaults. Use `--no-share`, `--no-date`, `--no-verify`, `--no-copy`, `--no-reveal`, `--no-encrypt`, or `--no-quiet` for a one-off override. Compression-only preferences do not affect inspection or extraction. `--contents`, `--exclude`, `--dry-run`, `--confirm-large`, `--copy-file` and output paths are intentionally per-command. Large-scope confirmation cannot be disabled in persistent settings. To archive a literal folder named `settings`, `explorer` or `doctor`, use `zipit ./settings`, `zipit ./explorer` or `zipit ./doctor`.
+Explicit command-line options override saved preferences, which override the built-in defaults. Use `--no-share`, `--no-date`, `--no-verify`, `--no-copy`, `--no-reveal`, `--no-encrypt`, or `--no-quiet` for a one-off override. Compression-only preferences do not affect inspection or extraction. `--contents`, `--exclude`, `--exclude-from`, `--dry-run`, `--confirm-large`, `--copy-file` and output paths are intentionally per-command. Large-scope confirmation cannot be disabled in persistent settings. To archive a literal folder named `settings`, `explorer`, `doctor`, `backup` or `restore`, prefix the name with `./` or use an absolute path.
 
 Settings are stored per user as JSON: `%LOCALAPPDATA%\zipit\settings.json` on Windows, `~/Library/Application Support/zipit/settings.json` on macOS, or `$XDG_CONFIG_HOME/zipit/settings.json` (default `~/.config/zipit/settings.json`) on Linux. `ZIPIT_CONFIG` can point to a separate settings file. `settings unset KEY` restores one built-in default; `settings reset` restores all. Invalid settings cause operations to fail with a recovery hint rather than silently changing behavior.
 
@@ -252,11 +257,63 @@ Some of these files may be legitimate deliverables. To keep any of them, omit `-
 
 **Not a secret scanner:** the preset does not inspect file contents or guarantee that credentials, confidential data or unnecessary files are absent. Review the preview/archive before sharing. Normal `zipit` includes hidden files, credentials, existing ZIPs and other readable source contents unless explicitly excluded.
 
+## Reusable exclusion files (v1.3 candidate)
+
+Keep rules in an explicitly selected UTF-8 text file (a UTF-8 BOM is accepted). Use one pattern per line; surrounding whitespace is trimmed, and blank lines and lines beginning with `#` are ignored. There is no automatic discovery, inline comment syntax, negation or Git ignore semantics. Patterns use the same case-sensitive basename and archive-relative path matching as `--exclude`; a matched directory is pruned. Use explicit `--exclude` for a literal leading `#` or edge whitespace. The pattern-file path is relative to the working directory unless absolute. A missing, unreadable, non-regular or invalid UTF-8 file fails before output creation. Multiple files and inline patterns are combined, alongside `--share` if enabled.
+
+```text
+# Packaging rules
+node_modules/
+.venv/
+*.log
+drafts/
+```
+
+```powershell
+zipit Project --exclude-from .zipitignore --exclude '*.bak' --dry-run
+zipit Project --exclude-from .zipitignore --exclude '*.bak' --verify
+```
+
+## Incremental backup and restore (v1.3 candidate)
+
+**This is a manual, local, plaintext file-content backup, not a system image or a filesystem snapshot.** Backup archives and their manifests disclose file data, filenames, absolute source paths, filters and content hashes. Encrypted backup chains are not supported. Ordinary `zipit --encrypt` remains available for independent encrypted ZIPs. If the saved encryption preference is enabled, `backup` refuses unless the caller explicitly authorizes plaintext using `--no-encrypt`; this override never changes saved settings. Do not use plaintext backups for information requiring encryption unless suitable protected storage is independently established and authorized.
+
+### Create and extend a chain
+
+Create an existing repository directory on suitable storage, separate from and outside the source tree. A backup accepts exactly one explicit directory. No implicit current directory, automatic latest-snapshot selection, scheduler, retention deletion or cloud synchronization is provided.
+
+```powershell
+New-Item -ItemType Directory -Force -Path 'E:\Backups\Project' | Out-Null
+$baseline = zipit backup 'D:\Project' --to 'E:\Backups\Project' --quiet
+if ($LASTEXITCODE -ne 0) { throw 'Baseline failed' }
+# After modifying the source files:
+$latest = zipit backup 'D:\Project' --to 'E:\Backups\Project' --previous $baseline --quiet
+if ($LASTEXITCODE -ne 0) { throw 'Increment failed' }
+zipit restore $latest -o 'D:\Project-restored' --dry-run
+if ($LASTEXITCODE -ne 0) { throw 'Restore preview failed' }
+zipit restore $latest -o 'D:\Project-restored'
+```
+
+Without `--previous`, create a new complete baseline. With `--previous`, validate the explicit snapshot and every predecessor in the same repository, then hash the current included source files using SHA-256. Store only added or changed file data; record the complete current tree and deletions. A rename is a deletion plus an addition. Directory-only changes and an empty resulting tree are supported. A no-change run creates nothing and returns the existing predecessor path (including in quiet mode). Extending an older snapshot explicitly creates a branch; no existing archive is modified. Keep the returned latest path and all its ancestors. Never rename snapshot ZIPs or delete a predecessor while a dependent snapshot is retained.
+
+`backup` accepts `--exclude`, `--exclude-from`, `--share`, `--no-share`, `--level`, `--dry-run`, `--quiet`/`--no-quiet`, `--confirm-large` and `--no-encrypt`. Filters match relative paths *inside* the source directory, as in `--contents`. Reuse exactly the same effective source and filter policy for every increment. A changed filter set or source path requires a fresh baseline rather than silently recording exclusions as deletions. `share`, `level` and `quiet` respect saved defaults; saved encryption is a fail-closed constraint, and other saved creation/desktop preferences do not apply. Backup always verifies before publication. Restore supports `-o`, `--dry-run`, `--quiet`/`--no-quiet` and `--confirm-large`. No clipboard or Explorer side effects occur. A preview reads the source or existing chain but writes nothing; a new snapshot ID is assigned at execution.
+
+### Restore safely
+
+Use `zipit restore SNAPSHOT -o NEW_DIRECTORY`, not ordinary `--extract`: the ordinary extractor exposes snapshot internals, not the reconstructed tree. The output must not exist, its parent must exist, and it must be outside the repository. Every ancestor must retain its original filename beside the selected snapshot. The tool validates all manifests, predecessor relationships, payload paths, ZIP streams and content hashes, including data superseded by later increments. It reconstructs the selected full tree from the most recent verified payload for each file in a sibling staging directory. Deleted paths are simply absent from the new tree; the source, old backups and existing destinations are never deleted or overwritten. Only after successful verification is the completed directory published without replacing another writer's output. The ordinary no-clobber filesystem restrictions still apply. Use `--dry-run` for a read-only chain verification; it is not a promise about future free space. Independently inspect restored files and retain at least one verified full baseline.
+
+### Format, safety and limits
+
+- Each `snapshot-<sha256>.zip` contains a canonical UTF-8 `manifest.json` (schema 1, stored uncompressed) and `data/<relative path>` entries for changed file bytes. The filename hashes the manifest, which contains each file's SHA-256, full tree, source scope, exclusion policy, predecessor and baseline IDs. Manifest and payload publish together as a single ZIP. There is no mutable index or separate metadata transaction. IDs and hashes detect inconsistency and accidental corruption, not malicious replacement of an entire chain; they are not signatures or proof of provenance.
+- The backup scanner rejects links/junctions and unsafe paths using the common entry policy. Namespace and file identities are rechecked before publication. Stop source writes while taking a backup: this does not guarantee a consistent view of databases, active applications, permissions, ACLs, timestamps, alternate data streams, hard links, or open/locked files. It preserves file contents and relative directory structure, including empty directories.
+- Broad source scopes and large reads require per-invocation consent, including chain validation or restore at 5 GiB, 50,000 entries/nodes or 1000:1 expansion. `--confirm-large` cannot waive hard limits. In addition to the ordinary 100 GiB / 250,000-entry and 64 MiB ZIP central-directory limits, chains are limited to 128 snapshots, 16 MiB per manifest and 32 MiB aggregate manifest bytes. The 100 GiB and 250,000-entry budgets apply to the combined chain (including metadata), and to each full source or restore state; the restore materialization pass has its own bounded read budget. An increment that would exceed a chain budget requires a new full baseline. Creating and validating increments can read the entire historical chain and current source; this saves archive storage, not necessarily time or I/O.
+- No automatic pruning. Handled failures do not publish an incomplete snapshot or restore; cleanup is attempted. Snapshot and restore stages may remain after forced process termination; report and inspect them rather than automatically deleting them. Keep the repository and destination on trusted storage with sufficient space; do not treat a writable directory shared with hostile processes as a secure backup vault. No native Windows or cross-platform validation of these new features is claimed until the release gate passes.
+
 ## Feedback and reliability
 
 - Terminal progress by completed entries (not bytes); a large single file may take time between updates. Redirected output receives the final summary rather than progress animation.
 - Success shows the absolute ZIP path, file and entry counts, exclusions, original and archive sizes, space saved (which may be negative), and elapsed time.
-- Standard DEFLATE compression (built-in level 6, configurable 0-9), ZIP64 support, explicit empty directories, and original relative structure. Optional AES-256 encryption; no incremental backups.
+- Standard DEFLATE compression (built-in level 6, configurable 0-9), ZIP64 support, explicit empty directories, and original relative structure. Optional AES-256 encryption for ordinary ZIPs. Explicit incremental backups use the separate plaintext snapshot format described above.
 - Existing output is never overwritten. Scans sources before staging, checks source file identity before/after reading, validates portable paths and publishes with no-clobber semantics. Rejects unsupported symbolic links, junctions and conflicting archive names; excluded subtrees are not traversed. Broad and large selections require explicit per-command approval. Windows drive/share roots require an explicit destination outside the selected roots; the POSIX filesystem root remains unsupported. Do not modify source files during compression; identity checks are not a concurrent filesystem snapshot.
 - Attempts to delete its own incomplete staging paths after handled errors or interruption; reports residual stages on subsequent writes. Exit codes: 0 success, 1 input/compression error, 2 invalid syntax. Verification failures also return 1. A failed clipboard or file-manager action does not invalidate the ZIP; the output path remains available. On headless systems, omit `--copy`, `--copy-file` and `--reveal`.
 
@@ -323,7 +380,7 @@ Creation uses WinZip AES-256 AE-2. **File names and ZIP metadata remain visible.
 
 ## Agent integration
 
-The portable [zipit Agent Skill](skills/zipit/SKILL.md) guides shell-capable agents in using the installed CLI. Copy the complete `skills/zipit` directory to the host's configured skill directory or package it for import. Install zipit separately on the host containing the authorized files. The skill does not grant shell/filesystem access, automatically register itself, or provide remote access to a PC. Check installed version and help before relying on v1.2 behavior. See [ROADMAP.md](ROADMAP.md) for v1.3 reusable exclusion files and incremental backup; those commands are planned, not implemented.
+The portable [zipit Agent Skill](skills/zipit/SKILL.md) guides shell-capable agents in using the installed CLI. Copy the complete `skills/zipit` directory to the host's configured skill directory or package it for import. Install zipit separately on the host containing the authorized files. The skill does not grant shell/filesystem access, automatically register itself, or provide remote access to a PC. Check installed version and help before relying on candidate-only v1.2 or v1.3 behavior. See [ROADMAP.md](ROADMAP.md) for release gates and deferred validation.
 
 ## Development
 
@@ -331,7 +388,7 @@ The portable [zipit Agent Skill](skills/zipit/SKILL.md) guides shell-capable age
 python -m unittest discover -s tests -v
 ```
 
-The base suite uses only the Python standard library. The AES round-trip and tamper tests require the optional pinned backend; interoperability additionally needs 7-Zip. No GitHub Actions dependency. The strict release validator requires the backend and 7-Zip, runs the expanded suite (at least 130 tests), and rejects unexpected skips. On Windows:
+The base suite uses only the Python standard library. The AES round-trip and tamper tests require the optional pinned backend; interoperability additionally needs 7-Zip. No GitHub Actions dependency. The strict release validator requires the backend and 7-Zip, runs the expanded suite (at least 156 tests), and rejects unexpected skips. On Windows:
 
 ```powershell
 if (Get-Command py -ErrorAction SilentlyContinue) {
