@@ -280,7 +280,7 @@ Creation uses WinZip AES-256 AE-2. **File names and ZIP metadata remain visible.
 
 The portable [zipit Agent Skill](skills/zipit/SKILL.md) teaches shell-capable agents to use the released CLI without bypassing scope confirmation, encryption safeguards, saved preferences or verification. The complete skill directory includes [agent metadata](skills/zipit/agents/openai.yaml). Copy the `skills/zipit` directory to your agent host's configured skill directory or package that directory for skill import. Install zipit separately on the host containing the authorized files. The skill does not grant shell or filesystem access, register itself automatically, or provide remote access to your PC.
 
-See [ROADMAP.md](ROADMAP.md) for planned v1.2 hardening, reusable exclusion files and deferred validation. Planned commands are not part of v1.1.
+See [ROADMAP.md](ROADMAP.md) for planned v1.2 hardening, v1.3 reusable exclusion files and incremental backup, and deferred validation. Planned commands are not part of v1.1.
 
 ## Development
 
