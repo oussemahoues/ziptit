@@ -282,4 +282,25 @@ Creation uses WinZip AES-256 AE-2. **File names and ZIP metadata remain visible.
 python -m unittest discover -s tests -v
 ```
 
-The base suite uses only the Python standard library. The AES round-trip and tamper tests require the optional pinned backend; the interoperability test additionally needs 7-Zip. GitHub Actions includes ordinary and AES-enabled suites on Linux, Windows and macOS, with mandatory backend availability and a Linux 7-Zip interoperability check. Clipboard, file-manager and Explorer shortcut dispatch are mock-tested; interactive desktop behavior requires native validation.
+The base suite uses only the Python standard library. The AES round-trip and tamper tests require the optional pinned backend; the interoperability test additionally needs 7-Zip. Automated GitHub Actions runs are not used for v1.1; run the release validation locally instead.
+
+On Windows, use an isolated virtual environment in the repository. Install [7-Zip](https://www.7-zip.org/) if necessary, and ensure its executable is on PATH (the default installation directory is shown below).
+
+```powershell
+py -3 -m venv .venv
+$python = ".\.venv\Scripts\python.exe"
+& $python -m pip install ".[encryption]"
+if ($LASTEXITCODE -ne 0) { throw "AES backend installation failed." }
+$env:Path = "$env:ProgramFiles\7-Zip;$env:Path"
+& $python validate_release.py
+if ($LASTEXITCODE -ne 0) { throw "Release validation failed." }
+```
+
+On Linux or macOS, install a compatible 7-Zip executable on PATH and use:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install ".[encryption]" && .venv/bin/python validate_release.py
+```
+
+The release validator requires the reviewed AES dependency and an independent 7-Zip executable. It runs the entire suite and fails on test failures or unexpected skips. Platform-inapplicable native Windows checks and environments without symbolic-link privileges are reported explicitly; these checks require separate evidence on applicable hosts. Record the OS, Python version and test output. Windows Explorer password entry, cancellation, multiple selections, and large-scope confirmation still require manual desktop validation using non-sensitive fixtures. Local validation on one OS is not evidence of cross-platform compatibility.

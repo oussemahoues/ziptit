@@ -1,6 +1,6 @@
 # v1.1 roadmap — password-protected ZIPs
 
-Status: v1.1 release candidate implemented locally. Ordinary and policy tests pass; real AES and independent interoperability tests are pending because the sandbox cannot download the backend. Do not promote to the stable branch until required CI checks pass. Native Explorer desktop behavior remains unvalidated.
+Status: v1.1 release candidate committed on release/v1.1. Ordinary and policy tests pass; real AES and independent interoperability tests are pending because the sandbox cannot download the backend. GitHub Actions is not a release dependency. Run the documented local validator and record the results before promoting to the stable branch. Native Explorer desktop behavior remains unvalidated.
 
 ## User experience
 
@@ -26,4 +26,4 @@ ZIP AES does not normally encrypt filenames or other central-directory metadata.
 3. Preserve v1.0 no-overwrite, path-validation, link-rejection, batch-extraction, manifest and cleanup safeguards. Authenticate encrypted entry data before reporting success; test malicious archive paths with encryption as well as ordinary ZIPs.
 4. Demonstrate that passwords are not present in process arguments, settings, logs or command history. Test prompt behavior in terminals and Explorer, including cancel and wrong-password retry.
 5. Test broad/large scope detection, cancellation before output or password entry, quiet and unattended behavior, explicit override, root destination constraints and Explorer dialog dispatch.
-6. Pass the full regression suite and cross-platform CI; perform native Windows desktop tests before calling the Explorer encryption flow validated. Document the optional installation and backend dependency tradeoff.
+6. Pass the full local release validator with the pinned AES backend and independent 7-Zip; repeat on each supported platform before claiming cross-platform validation. Perform native Windows desktop tests before calling the Explorer encryption flow validated. Preserve test evidence and document any platform-specific skips. Document the optional installation and backend dependency tradeoff.
