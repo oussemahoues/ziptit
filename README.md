@@ -1,6 +1,6 @@
 # zipit
 
-A small, dependency-free ZIP command for everyday packaging. Run `zipit` inside a directory to archive it, or pass files and folders. Version 0.3.0.
+A small, dependency-free ZIP companion for everyday packaging, inspection and extraction. Run `zipit` inside a directory to archive it, or pass files and folders. Version 1.0.0.
 
 ## Install
 
@@ -15,7 +15,7 @@ pipx install git+https://github.com/oussemahoues/ziptit.git
 zipit --version
 ```
 
-If the command is not on PATH, run `pipx ensurepath` and open a new terminal. Update with `pipx upgrade ziptit`; remove with `pipx uninstall ziptit`.
+If the command is not on PATH, run `pipx ensurepath` and open a new terminal. Update with `pipx upgrade ziptit`; on Windows run `zipit explorer uninstall` before `pipx uninstall ziptit` if you installed the Send To shortcuts.
 
 ### Windows: no pipx required
 
@@ -39,7 +39,7 @@ $env:Path = "$bin;$env:Path"
 zipit --help
 ```
 
-The launcher uses `py -3` if available, otherwise `python`. To uninstall, remove `$HOME\bin\zipit.py` and `$HOME\bin\zipit.cmd`; keep the PATH entry if it contains other tools.
+The launcher uses `py -3` if available, otherwise `python`. To uninstall, first run `zipit explorer uninstall` if you installed the Send To shortcuts, then remove `$HOME\bin\zipit.py` and `$HOME\bin\zipit.cmd`; keep the PATH entry if it contains other tools.
 
 ### Linux/macOS: manual installation
 
@@ -79,6 +79,12 @@ zipit [paths ...] [options]
 | `zipit --copy` | Copy the absolute ZIP path as plain text to the clipboard. |
 | `zipit -q` or `zipit --quiet` | Print only the absolute ZIP path on successful creation. |
 | `zipit --share --verify --copy` | Create a filtered archive, verify it, and copy its path. |
+| `zipit --list bundle.zip` | List archive entries without extracting. |
+| `zipit --check bundle.zip` | Check an existing archive's sizes and CRCs. |
+| `zipit --extract a.zip b.zip` | Extract one or more archives to separate new folders. |
+| `zipit --level 9` | Override compression level (0-9). |
+| `zipit settings` | Display effective settings, built-in defaults and source. |
+| `zipit explorer install` | Add Windows Explorer Send To ZIP and Extract actions. |
 | `zipit --version` | Show installed version. |
 | `zipit --help` or `zipit -h` | Show all options. |
 
@@ -115,9 +121,64 @@ Quiet mode suppresses normal summaries, progress and success messages for copy/r
 
 The normal archive retains each source's outer name. With `--contents`, entries start inside the source folder. `-o` appends `.zip` if needed; its parent must exist. `--date` also applies to custom output names. Automatic names get `-2`, `-3`, etc. if needed; explicit output names must not already exist. Original files are not modified. A newly created ZIP is never included in itself; older archives in a selected directory are included unless excluded.
 
+## Inspect and extract
+
+```sh
+zipit --list package.zip
+zipit --check package.zip
+zipit --extract package.zip
+zipit --extract package.zip -o unpacked
+zipit --extract a.zip b.zip --reveal
+zipit --extract package.zip --dry-run
+```
+
+Listing is read-only; checking reads the entries and checks sizes and CRCs without extracting. Extracting creates a new folder beside each input ZIP, named after its stem (`package`, `package-2`, etc.). An explicit `-o` is allowed for one archive only; its parent must exist and its destination must not exist. The original ZIP is never deleted. Multiple inputs are processed independently; a failure does not undo a successful extraction of another archive. Duplicate input paths are skipped, and any failure returns exit code 1. Quiet extraction prints one successful output path per line. With multiple successful extractions, `--copy` copies the newline-separated result paths and `--reveal` requests the file manager for the first result. Dry run displays the proposed paths without creating files or launching desktop actions.
+
+Before extraction, zipit rejects absolute paths, traversal, backslashes, links, special entries, encrypted entries, Windows-reserved names and duplicate or case/Unicode-equivalent path conflicts. It checks declared uncompressed size against free disk space, uses exclusive file creation and reads every extracted entry through CRC validation. On a handled failure, it attempts to remove only the newly created extraction folder. The tool does not restore link targets, permissions or original timestamps. This is defensive extraction, not a malware scanner or a resource sandbox: only extract trusted archives, especially very large or highly compressed ones. Password-protected ZIPs are planned for v1.1.
+
+## Persistent settings and defaults
+
+```sh
+zipit settings
+zipit settings show
+zipit settings path
+zipit settings set verify true
+zipit settings set reveal true
+zipit settings set level 9
+zipit settings unset reveal
+zipit settings reset
+```
+
+| Setting | Built-in default | Meaning |
+| --- | --- | --- |
+| `share` | `false` | Use the sharing preset for compression. |
+| `date` | `false` | Add a timestamp when creating a ZIP. |
+| `verify` | `false` | Verify new ZIPs after compression. Extraction always checks CRCs. |
+| `copy` | `false` | Copy successful output paths (creation/extraction). |
+| `reveal` | `false` | Reveal successful output (creation/extraction). |
+| `quiet` | `false` | Suppress normal progress and summary messages. |
+| `level` | `6` | DEFLATE compression level, 0-9. |
+
+Explicit command-line options override saved preferences, which override the built-in defaults. Use `--no-share`, `--no-date`, `--no-verify`, `--no-copy`, `--no-reveal`, or `--no-quiet` for a one-off override. Compression-only preferences do not affect inspection or extraction. `--contents`, `--exclude`, `--dry-run` and output paths are intentionally per-command. To archive a literal folder named `settings` or `explorer`, use `zipit ./settings` or `zipit ./explorer`.
+
+Settings are stored per user as JSON: `%LOCALAPPDATA%\zipit\settings.json` on Windows, `~/Library/Application Support/zipit/settings.json` on macOS, or `$XDG_CONFIG_HOME/zipit/settings.json` (default `~/.config/zipit/settings.json`) on Linux. `ZIPIT_CONFIG` can point to a separate settings file. `settings unset KEY` restores one built-in default; `settings reset` restores all. Invalid settings cause operations to fail with a recovery hint rather than silently changing behavior.
+
+## Windows Explorer: ZIP and Extract selections
+
+Opt in once from a terminal after installation:
+
+```powershell
+zipit explorer install
+zipit explorer status
+```
+
+In File Explorer, select one or more files/folders, right-click, then **Send to > zipit - ZIP selection**. On Windows 11, first choose **Show more options** when needed. A single selected item gets its usual archive name; a mixed selection is bundled into one `archive.zip` (with automatic collision numbering) beside the first selected item. Select one or more ZIP files and choose **Send to > zipit - Extract ZIPs** to extract each into its own new folder. Both actions respect saved defaults except quiet mode, which is disabled for the completion/error dialog. No administrator privileges or global file-association changes are required. The entries are per-user Send To shortcuts, not top-level context-menu verbs. The standard Windows command-line length limit applies to very large selections. Keep the installed Python environment and script available. Re-run `zipit explorer install` if the installation moves.
+
+Remove only the zipit-managed shortcuts with `zipit explorer uninstall`. The installer refuses to replace or remove unrelated shortcuts with matching names. Desktop behavior needs validation on a real Windows Explorer session; the command dispatch and shortcut registration script are covered by automated mock tests.
+
 ## Share preset and filters
 
-`--share` is opt-in, never the default. It prunes directories named `.git`, `.svn`, `.hg`, `.venv`, `venv`, `node_modules`, `__pycache__`, `.pytest_cache`, `.mypy_cache`, or `.ruff_cache` (case-insensitive), and excludes these filename patterns (case-insensitive):
+`--share` is off by built-in default. Enable it explicitly or save the preference with `zipit settings set share true`. It prunes directories named `.git`, `.svn`, `.hg`, `.venv`, `venv`, `node_modules`, `__pycache__`, `.pytest_cache`, `.mypy_cache`, or `.ruff_cache` (case-insensitive), and excludes these filename patterns (case-insensitive):
 
 ```text
 .env .env.* .npmrc .pypirc .netrc id_rsa id_ed25519
@@ -132,7 +193,7 @@ Some of these files may be legitimate deliverables. To keep any of them, omit `-
 
 - Terminal progress by completed entries (not bytes); a large single file may take time between updates. Redirected output receives the final summary rather than progress animation.
 - Success shows the absolute ZIP path, file and entry counts, exclusions, original and archive sizes, space saved (which may be negative), and elapsed time.
-- Standard DEFLATE compression at level 6, ZIP64 support, explicit empty directories, and original relative structure. No encryption or incremental backups.
+- Standard DEFLATE compression (built-in level 6, configurable 0-9), ZIP64 support, explicit empty directories, and original relative structure. No encryption or incremental backups.
 - Existing output is never overwritten. Scans sources before opening the output exclusively. Rejects unsupported symbolic links, junctions and conflicting archive names; excluded subtrees are not traversed. Does not support filesystem roots. Do not modify source files during compression.
 - Attempts to delete incomplete archives after handled errors or interruption. Exit codes: 0 success, 1 input/compression error, 2 invalid syntax. Verification failures also return 1. A failed clipboard or file-manager action does not invalidate the ZIP; the output path remains available. On headless systems, omit `--copy` and `--reveal`.
 
@@ -151,10 +212,14 @@ Some of these files may be legitimate deliverables. To keep any of them, omit `-
 | Clipboard copy fails | Copy the displayed path manually, or install a supported clipboard utility and use a desktop session. |
 | Verification fails | Check storage health and free space; stop changing the source files and retry. |
 
+## Roadmap: v1.1 password protection
+
+See [ROADMAP.md](ROADMAP.md) for the planned AES-encrypted ZIP workflow and release acceptance criteria. v1.0 intentionally does not implement encryption.
+
 ## Development
 
 ```sh
 python -m unittest discover -s tests -v
 ```
 
-The tests use only the Python standard library. GitHub Actions is configured for Linux, Windows and macOS, including Python 3.8 compatibility and installed CLI smoke tests. Clipboard and file-manager dispatch are mock-tested; interactive desktop behavior requires native validation.
+The tests use only the Python standard library. GitHub Actions is configured for Linux, Windows and macOS, including Python 3.8 compatibility and installed CLI smoke tests. Clipboard, file-manager and Explorer shortcut dispatch are mock-tested; interactive desktop behavior requires native validation.

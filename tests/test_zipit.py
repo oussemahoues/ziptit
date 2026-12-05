@@ -1,5 +1,6 @@
 import contextlib
 import io
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -18,6 +19,9 @@ class ZipitTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.base = Path(self.tmp.name)
+        env = patch.dict(os.environ, {'ZIPIT_CONFIG': str(self.base / 'settings.json')})
+        env.start()
+        self.addCleanup(env.stop)
         self.project = self.base / 'My Project'
         self.project.mkdir()
         (self.project / 'doc.txt').write_text('hello' * 1000)
@@ -114,7 +118,7 @@ class ZipitTests(unittest.TestCase):
 
     def test_help_and_version(self):
         self.assertIn('--share', self.run_zipit('--help').stdout)
-        self.assertEqual(self.run_zipit('--version').stdout.strip(), 'zipit 0.3.0')
+        self.assertEqual(self.run_zipit('--version').stdout.strip(), 'zipit 1.0.0')
 
     def test_cleanup_after_failure(self):
         dest = self.base / 'failed.zip'

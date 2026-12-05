@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ziptit"
-version = "0.3.0"
+version = "1.0.0"
 description = "Dependency-free ZIP command for everyday folder and file packaging"
 readme = "README.md"
 requires-python = ">=3.8"

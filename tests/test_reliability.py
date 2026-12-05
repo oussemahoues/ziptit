@@ -18,6 +18,9 @@ class ReliabilityTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
+        env = patch.dict(os.environ, {'ZIPIT_CONFIG': str(self.root / 'settings.json')})
+        env.start()
+        self.addCleanup(env.stop)
         self.source = self.root / 'report.txt'
         self.source.write_bytes(b'original bytes')
         self.target = self.root / 'out.zip'
