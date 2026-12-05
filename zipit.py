@@ -24,10 +24,22 @@ import warnings
 import zipfile
 import zlib
 
-VERSION = '1.1.0'
+import zipit_desktop as desktop
+from zipit_desktop import OperationCancelled, copy_files
+
+VERSION = '1.2.0'
 AES_BACKEND_VERSION = '0.4.0'
 LARGE_BYTES = 5 * 1024 ** 3
 LARGE_ENTRIES = 50_000
+# Extraction/check consent is separate from these non-bypassable resource limits.
+MAX_READ_BYTES = 100 * 1024 ** 3
+MAX_READ_ENTRIES = 250_000
+MAX_CENTRAL_BYTES = 64 * 1024 ** 2
+MAX_BATCH_ARCHIVES = 1024
+LARGE_RATIO = 1000
+MAX_ENTRY_DEPTH = 64
+MAX_ENTRY_BYTES = 4096
+MAX_COMPONENT_BYTES = 255
 WINDOWS_SYSTEM_CONTAINERS = ('Windows', 'Users', 'Program Files', 'Program Files (x86)',
                              'ProgramData', 'Recovery', '$Recycle.Bin', 'System Volume Information')
 AES_WARNING = ('AES encrypts file data, not filenames or other ZIP metadata. '
@@ -155,14 +167,6 @@ def terminal_confirmation(message):
         return False
 
 
-def gui_confirmation(message):
-    # Native dialog works for pythonw and requires no Tcl/Tk dependency.
-    import ctypes
-    # MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 (No) | MB_SETFOREGROUND.
-    return ctypes.windll.user32.MessageBoxW(None, message + '\n\nContinue?',
-                                            'zipit - Confirm broad archive', 0x00010134) == 6
-
-
 class ArchiveScopeGuard:
     """Require fresh, explicit approval before a broad scan or large write."""
     def __init__(self, approved=False, prompt=None):
@@ -191,7 +195,82 @@ class ArchiveScopeGuard:
                          'Continue scanning and creating this archive only if intended.')
 
 
-def destination(sources, output, dated=False):
+def publish_noreplace(staged, target, directory=False):
+    """Publish a sibling stage without clobbering a concurrent writer.
+
+    Windows rename is no-replace. POSIX file hard links are no-replace;
+    directory publication needs a native exclusive rename (no unsafe fallback).
+    """
+    if os.name == 'nt':
+        os.rename(staged, target)
+        return
+    if not directory:
+        os.link(staged, target)
+        try:
+            staged.unlink()
+        except OSError as exc:
+            print(f'ZIP published, but staging alias remains: {staged}: {exc}', file=sys.stderr)
+        return
+    import ctypes
+    libc = ctypes.CDLL(None, use_errno=True)
+    src, dst = os.fsencode(staged), os.fsencode(target)
+    if sys.platform.startswith('linux') and hasattr(libc, 'renameat2'):
+        rename = libc.renameat2
+        rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        rename.restype = ctypes.c_int
+        result = rename(-100, src, -100, dst, 1)  # AT_FDCWD, RENAME_NOREPLACE
+    elif sys.platform == 'darwin' and hasattr(libc, 'renamex_np'):
+        rename = libc.renamex_np
+        rename.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
+        rename.restype = ctypes.c_int
+        result = rename(src, dst, 0x4)  # RENAME_EXCL
+    else:
+        raise OSError('Safe no-overwrite directory publication is unavailable on this host.')
+    if result != 0:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code), str(target))
+
+
+class OutputPlan:
+    """Stable base name with collision-safe numbering at publication time."""
+    def __init__(self, base, suffix, explicit):
+        self.base = base.parent.resolve(strict=True) / base.name
+        self.suffix = suffix
+        self.explicit = explicit
+        self.number = 1
+
+    def candidate(self):
+        tail = '' if self.number == 1 else f'-{self.number}'
+        return self.base.with_name(self.base.name + tail + self.suffix)
+
+    def choose(self):
+        while exists(self.candidate()):
+            if self.explicit:
+                raise ValueError(f'Output already exists: {self.candidate()}. Choose another name.')
+            self.number += 1
+        return self.candidate()
+
+    def publish(self, staged, directory=False):
+        while True:
+            desktop.checkpoint('Publishing completed output')
+            target = self.choose()
+            try:
+                publish_noreplace(staged, target, directory)
+                return target
+            except FileExistsError:
+                if self.explicit:
+                    raise
+                self.number += 1
+            except OSError as exc:
+                # Some Windows/filesystem implementations report an existing
+                # target as an access error rather than EEXIST. Never replace it.
+                if not self.explicit and exists(target):
+                    self.number += 1
+                    continue
+                raise OSError(f'Safe publication failed for {target}: {exc}') from exc
+
+
+def destination(sources, output, dated=False, *, plan=False):
     roots = [source for source in sources if volume_root(source)]
     if any(not root.drive for root in roots):
         raise ValueError('Archiving the entire POSIX filesystem root is not supported. Select a specific directory.')
@@ -211,18 +290,104 @@ def destination(sources, output, dated=False):
         base = Path.cwd() / 'archive'
     if dated:
         base = base.with_name(base.name + '_' + datetime.now().strftime('%Y-%m-%d_%H%M%S'))
-    candidate = base.with_name(base.name + suffix)
-    if output is not None and exists(candidate):
-        raise ValueError(f'Output already exists: {candidate}. Choose another name.')
-    number = 2
-    while exists(candidate):
-        candidate = base.with_name(f'{base.name}-{number}{suffix}')
-        number += 1
-    target = candidate.parent.resolve(strict=True) / candidate.name
+    output_plan = OutputPlan(base, suffix, output is not None)
+    target = output_plan.choose()
     if any(root == target or root in target.parents for root in roots):
         raise ValueError('A drive/share-root archive must be written outside every selected root.')
-    return target
+    return output_plan if plan else target
 
+
+def staging_name(name):
+    return name.casefold().startswith('.zipit-stage-') and name.casefold().endswith('.partial')
+
+
+def warn_staging(parent):
+    # Do not delete another process's stage, even if it looks abandoned.
+    # A hard kill cannot run cleanup; report possible residuals on the next write.
+    found = 0
+    with os.scandir(parent) as entries:
+        for entry in entries:
+            if staging_name(entry.name):
+                print(f'Existing staging path (active or interrupted; do not remove blindly): {entry.path}', file=sys.stderr)
+                found += 1
+                if found == 3:
+                    print('Additional staging paths may exist.', file=sys.stderr)
+                    break
+
+
+def cleanup_stage(staged, directory=False):
+    if staged is None:
+        return
+    try:
+        if directory:
+            shutil.rmtree(staged)
+        else:
+            staged.unlink()
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        print(f'Could not remove incomplete staging path {staged}: {exc}', file=sys.stderr)
+
+
+class ResourceLimitError(ValueError):
+    pass
+
+
+class EntryPolicy:
+    """Shared portable path policy for both archive creation and extraction."""
+    reserved = {'con', 'prn', 'aux', 'nul', 'conin$', 'conout$'} | {
+        prefix + n for prefix in ('com', 'lpt') for n in '123456789\u00b9\u00b2\u00b3'}
+
+    def __init__(self, node_limit=None):
+        self.nodes, self.explicit = {}, set()
+        self.node_limit = node_limit
+
+    def add(self, name, directory):
+        parts = name[:-1].split('/') if directory and name.endswith('/') else name.split('/')
+        if ('\\' in name or len(parts) > MAX_ENTRY_DEPTH or
+                len(name.encode('utf-8')) > MAX_ENTRY_BYTES):
+            raise ValueError(f'Unsafe or excessively deep ZIP entry: {name!r}')
+        for part in parts:
+            if (not part or part in ('.', '..') or part.endswith((' ', '.')) or
+                    len(part.encode('utf-8')) > MAX_COMPONENT_BYTES or
+                    any(ord(c) < 32 or c in '<>:"|?*' for c in part) or
+                    part.split('.')[0].rstrip(' ').casefold() in self.reserved):
+                raise ValueError(f'Unsafe ZIP entry: {name!r}')
+        parent = 0
+        for index, part in enumerate(parts):
+            key = (parent, unicodedata.normalize('NFC', unicodedata.normalize('NFC', part).casefold()))
+            is_dir = directory or index < len(parts) - 1
+            node = self.nodes.get(key)
+            if node is None:
+                node = (len(self.nodes) + 1, part, is_dir)
+                self.nodes[key] = node
+                if self.node_limit is not None and len(self.nodes) > self.node_limit:
+                    raise ResourceLimitError('Hard extraction node limit exceeded (including implicit directories).')
+            elif node[1:] != (part, is_dir):
+                raise ValueError(f'Conflicting ZIP paths: {name!r}')
+            parent = node[0]
+        if parent in self.explicit:
+            raise ValueError(f'Duplicate or conflicting ZIP entry: {name!r}')
+        self.explicit.add(parent)
+        return parts
+
+
+def file_identity(info):
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_size,
+            info.st_mtime_ns, info.st_ctime_ns)
+
+
+def source_identity(path):
+    category = kind(path)
+    if path.resolve(strict=True) != path:
+        raise ValueError(f'Source path changed during operation: {path}')
+    info = path.lstat()
+    return file_identity(info) if category == 'file' else (info.st_dev, info.st_ino, info.st_mode)
+
+
+def check_source(path, expected):
+    if source_identity(path) != expected:
+        raise ValueError(f'Source changed during operation: {path}')
 
 def excluded(path, name, share, patterns):
     if any(fnmatch.fnmatchcase(value, pattern.rstrip('/'))
@@ -235,8 +400,9 @@ def excluded(path, name, share, patterns):
             any(fnmatch.fnmatchcase(lower, pattern) for pattern in SHARE_FILES))
 
 
-def manifest(sources, contents=False, share=False, patterns=(), on_progress=None):
+def manifest(sources, contents=False, share=False, patterns=(), on_progress=None, snapshots=None):
     entries, skipped, names = [], [], {}
+    policy = EntryPolicy(MAX_READ_ENTRIES)
     total = 0
     if contents and (len(sources) != 1 or kind(sources[0]) != 'dir'):
         raise ValueError('--contents requires exactly one directory')
@@ -245,10 +411,13 @@ def manifest(sources, contents=False, share=False, patterns=(), on_progress=None
                  if contents else [(source, root_archive_name(source))])
         stack = roots
         while stack:
+            desktop.checkpoint()
             path, name = stack.pop()
             if excluded(path, name, share, patterns):
                 skipped.append(name)
                 continue
+            if staging_name(path.name):
+                raise ValueError(f'Staging path cannot be archived: {path}. Inspect/recover it or exclude it explicitly.')
             category = kind(path)
             previous = names.get(name)
             if previous is not None:
@@ -256,9 +425,16 @@ def manifest(sources, contents=False, share=False, patterns=(), on_progress=None
                     continue
                 raise ValueError(f'Conflicting ZIP entry {name!r}: {previous} and {path}')
             names[name] = path
-            size = path.stat().st_size if category == 'file' else 0
-            entries.append((path, name + '/' if category == 'dir' else name, size))
+            entry_name = name + '/' if category == 'dir' else name
+            policy.add(entry_name, category == 'dir')
+            identity = source_identity(path)
+            size = identity[3] if category == 'file' else 0
+            if snapshots is not None:
+                snapshots[path] = identity
+            entries.append((path, entry_name, size))
             total += size
+            enforce_read_limits(total, len(entries))
+            desktop.checkpoint(f'Scanning inputs: {len(entries):,} entries')
             if on_progress is not None:
                 on_progress(total, len(entries))
             if category == 'dir':
@@ -294,9 +470,14 @@ def verify_archive(target, entries):
         actual = [(info.filename, info.file_size) for info in archive.infolist()]
         if actual != expected:
             raise zipfile.BadZipFile('ZIP entries or sizes differ from the scanned inputs')
-        bad = archive.testzip()
-        if bad is not None:
-            raise zipfile.BadZipFile(f'ZIP integrity check failed for {bad}')
+        if desktop.active() is None:
+            bad = archive.testzip()
+            if bad is not None:
+                raise zipfile.BadZipFile(f'ZIP integrity check failed for {bad}')
+        else:
+            for i, info in enumerate(archive.infolist(), 1):
+                desktop.checkpoint(f'Verifying archive: entry {i}/{len(entries)}', 0, info.file_size)
+                read_entry(archive, info)
 
 
 def copy_path(target):
@@ -374,8 +555,11 @@ def aes_details(info):
         raise ValueError('Unsupported compression method in AES ZIP; use STORE or DEFLATE.')
     if version == 2 and info.CRC:
         raise zipfile.BadZipFile('AE-2 entry has a nonzero plaintext CRC')
-    if info.compress_size < (8, 12, 16)[strength - 1] + 12:
+    overhead = (8, 12, 16)[strength - 1] + 12
+    if info.compress_size < overhead:
         raise zipfile.BadZipFile('Truncated AES entry')
+    if method == zipfile.ZIP_STORED and info.compress_size - overhead != info.file_size:
+        raise zipfile.BadZipFile('AES STORE entry sizes disagree')
     return version, strength
 
 
@@ -385,25 +569,7 @@ def terminal_password(prompt):
             warnings.simplefilter('error', getpass.GetPassWarning)
             return getpass.getpass(prompt + ': ')
     except (getpass.GetPassWarning, EOFError, OSError, KeyboardInterrupt):
-        raise ValueError('Hidden password entry cancelled or unavailable; use an interactive terminal.') from None
-
-
-def gui_password(prompt):
-    try:
-        import tkinter as tk
-        from tkinter import simpledialog
-        root = tk.Tk()
-        try:
-            root.withdraw()
-            root.attributes('-topmost', True)
-            value = simpledialog.askstring('zipit - password', prompt, show='*', parent=root)
-        finally:
-            root.destroy()
-    except Exception:
-        raise ValueError('Secure password dialog unavailable; install Python Tcl/Tk or use a terminal.') from None
-    if value is None:
-        raise ValueError('Password entry cancelled.')
-    return value
+        raise OperationCancelled('Hidden password entry cancelled or unavailable; use an interactive terminal.') from None
 
 
 def new_password(prompt):
@@ -432,7 +598,7 @@ def aes_reader(stack, source, raw_infos, password=None, prompt=None):
         label = 'ZIP passphrase' if not attempt else 'Incorrect passphrase; try again'
         text = prompt(label)
         if not isinstance(text, str) or not text:
-            raise ValueError('Password entry cancelled or empty.')
+            raise OperationCancelled('Password entry cancelled or empty.')
         archive.setpassword(text.encode('utf-8'))
         try:
             # The short password verifier permits early retry only; HMAC is checked
@@ -460,78 +626,239 @@ def verify_encrypted_archive(target, entries, password):
             if (not info.is_dir() or details is not None) and details != (2, 3):
                 raise zipfile.BadZipFile('AES-256 AE-2 required for every file entry')
         archive, decoded = aes_reader(stack, raw, infos, password=password)
-        for info in decoded:
+        for i, info in enumerate(decoded, 1):
+            desktop.checkpoint(f'Authenticating archive: entry {i}/{len(decoded)}', 0, info.file_size)
             read_entry(archive, info)
 
 
-def archive_plan(archive, allow_encrypted=False):
-    """Validate portable, relative extraction paths and conflicting entries."""
-    reserved = {'con', 'prn', 'aux', 'nul', 'conin$', 'conout$'}
-    reserved.update(prefix + n for prefix in ('com', 'lpt') for n in '123456789\u00b9\u00b2\u00b3')
-    nodes, explicit, plan = {}, set(), []
+def archive_plan(archive, allow_encrypted=False, *, policy=None):
+    """Validate portable relative extraction paths and conflicting entries."""
+    policy = policy if policy is not None else EntryPolicy(MAX_READ_ENTRIES)
+    plan = []
     for info in archive.infolist():
+        desktop.checkpoint()
         name = info.filename
         directory = info.is_dir()
-        parts = name.rstrip('/').split('/')
         mode = stat.S_IFMT(info.external_attr >> 16) if info.create_system == 3 else 0
-        if (info.orig_filename != name or '\\' in name or
-                (directory and name.endswith('//')) or
+        if (info.orig_filename != name or
                 mode not in (0, stat.S_IFDIR if directory else stat.S_IFREG) or
                 (info.external_attr & 0x400) or (info.flag_bits & 1 and not allow_encrypted) or
                 (directory and (info.file_size or info.CRC))):
             raise ValueError(f'Unsupported ZIP entry: {name!r}')
-        for part in parts:
-            if (not part or part in ('.', '..') or part.endswith((' ', '.')) or
-                    any(ord(c) < 32 or c in '<>:"|?*' for c in part) or
-                    part.split('.')[0].rstrip(' ').casefold() in reserved):
-                raise ValueError(f'Unsafe ZIP entry: {name!r}')
-        key = tuple(unicodedata.normalize('NFC', p).casefold() for p in parts)
-        if key in explicit:
-            raise ValueError(f'Duplicate or conflicting ZIP entry: {name!r}')
-        explicit.add(key)
-        for i in range(1, len(parts) + 1):
-            prefix = key[:i]
-            value = (tuple(parts[:i]), directory or i < len(parts))
-            if prefix in nodes and nodes[prefix] != value:
-                raise ValueError(f'Conflicting ZIP paths: {name!r}')
-            nodes[prefix] = value
-        plan.append((info, parts))
+        plan.append((info, policy.add(name, directory)))
     return plan
 
 
-def read_entry(archive, info, output=None):
-    """Read through EOF so zipfile validates CRC; also check the actual byte count."""
+def bounded_zip(raw):
+    """Bound central-directory allocation and real record count before ZipFile.
+
+    Use the stdlib's ZIP64-aware EOCD parser, then independently walk fixed-size
+    central headers. Do not trust the declared member count or allocate the full
+    directory until its size and actual record count have been checked.
+    """
+    end = zipfile._EndRecData(raw)
+    if not end:
+        raise zipfile.BadZipFile('Missing ZIP end record')
+    size = end[zipfile._ECD_SIZE]
+    count = end[zipfile._ECD_ENTRIES_TOTAL]
+    if size > MAX_CENTRAL_BYTES or count > MAX_READ_ENTRIES:
+        raise ResourceLimitError('Hard ZIP metadata limit exceeded.')
+    start = end[zipfile._ECD_LOCATION] - size
+    if end[zipfile._ECD_SIGNATURE] == zipfile.stringEndArchive64:
+        start -= zipfile.sizeEndCentDir64 + zipfile.sizeEndCentDir64Locator
+    if start < 0 or size < 0:
+        raise zipfile.BadZipFile('Invalid central directory bounds')
+    if end[zipfile._ECD_DISK_NUMBER] or end[zipfile._ECD_DISK_START]:
+        raise zipfile.BadZipFile('Multi-disk ZIPs are not supported')
+    raw.seek(start)
+    remaining, actual = size, 0
+    while remaining:
+        desktop.checkpoint()
+        header = raw.read(zipfile.sizeCentralDir)
+        if len(header) != zipfile.sizeCentralDir or remaining < len(header):
+            raise zipfile.BadZipFile('Truncated central directory')
+        record = struct.unpack(zipfile.structCentralDir, header)
+        if record[zipfile._CD_SIGNATURE] != zipfile.stringCentralDir:
+            raise zipfile.BadZipFile('Invalid central directory record')
+        extra = sum(record[i] for i in (zipfile._CD_FILENAME_LENGTH,
+                    zipfile._CD_EXTRA_FIELD_LENGTH, zipfile._CD_COMMENT_LENGTH))
+        remaining -= len(header) + extra
+        actual += 1
+        if remaining < 0:
+            raise zipfile.BadZipFile('Truncated central directory record')
+        if actual > MAX_READ_ENTRIES:
+            raise ResourceLimitError('Hard ZIP entry count exceeded.')
+        raw.seek(extra, os.SEEK_CUR)
+    if actual != count:
+        raise zipfile.BadZipFile('Declared and actual ZIP entry counts differ')
+    raw.seek(0)
+    return zipfile.ZipFile(raw, 'r')
+
+
+def archive_summary(archive, extract=False):
+    infos = archive.infolist()
+    total = sum(info.file_size for info in infos)
+    count = len(infos)
+    enforce_read_limits(total, count)
+    encrypted = False
+    for info in infos:
+        desktop.checkpoint()
+        details = aes_details(info)
+        if details is not None:
+            encrypted = True
+        else:
+            # BZIP2/LZMA readers can expand a compressed chunk without an
+            # output cap. Limit check/extract to bounded, interoperable methods.
+            if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                raise ValueError(f'Unsupported compression method for bounded ZIP reading: {info.filename!r}. Use STORE or DEFLATE.')
+            if info.compress_type == zipfile.ZIP_STORED and info.compress_size != info.file_size:
+                raise zipfile.BadZipFile(f'STORE entry sizes disagree: {info.filename!r}')
+
+    policy = EntryPolicy(MAX_READ_ENTRIES)
+    plan = archive_plan(archive, encrypted, policy=policy) if extract else None
+    nodes = len(policy.nodes) if extract else count
+    compressed = sum(info.compress_size for info in infos)
+    ratio = max([total / max(1, compressed)] +
+                [info.file_size / max(1, info.compress_size) for info in infos])
+    return total, count, nodes, ratio, encrypted, plan
+
+
+def enforce_read_limits(total, entries):
+    if total > MAX_READ_BYTES or entries > MAX_READ_ENTRIES:
+        raise ResourceLimitError(f'Hard archive read limit exceeded: {human_size(total)}, {entries:,} entries/nodes. '
+                                 f'Limits: {human_size(MAX_READ_BYTES)}, {MAX_READ_ENTRIES:,}. Approval cannot override them.')
+
+
+class ReadBudget:
+    """One actual-byte/entry budget for the entire check/extraction invocation."""
+    def __init__(self):
+        self.bytes = 0
+        self.entries = 0
+
+    def entry(self):
+        self.entries += 1
+        enforce_read_limits(self.bytes, self.entries)
+
+    def consume(self, size):
+        self.bytes += size
+        enforce_read_limits(self.bytes, self.entries)
+
+def read_entry(archive, info, output=None, budget=None):
+    """Read through EOF, verify returned byte count and charge before writing."""
     count = 0
+    if budget is not None:
+        budget.entry()
     with archive.open(info) as source:
+        # The stdlib and pinned AES backend both truncate returned data at the
+        # declared file size. Allow one extra byte to expose understated sizes.
+        # Preserve EOF/CRC/HMAC processing; never change cryptographic state.
+        reader_type = getattr(archive, 'zipextfile_cls', zipfile.ZipExtFile)
+        if not isinstance(source, reader_type) or not hasattr(source, '_left'):
+            raise zipfile.BadZipFile('Unsupported bounded ZIP reader implementation')
+        source._left = info.file_size + 1
         while True:
-            chunk = source.read(1024 * 1024)
+            desktop.checkpoint()
+            chunk = source.read(min(1024 * 1024, info.file_size - count + 1))
             if not chunk:
                 break
             count += len(chunk)
+            if budget is not None:
+                budget.consume(len(chunk))
             if count > info.file_size:
                 raise zipfile.BadZipFile(f'Unexpected size: {info.filename!r}')
             if output is not None:
                 output.write(chunk)
+            desktop.checkpoint(done=count, total=info.file_size)
+        if (source._compress_left != 0 or not source._eof or
+                (info.compress_type == zipfile.ZIP_DEFLATED and
+                 (not source._decompressor.eof or source._decompressor.unused_data or
+                  source._decompressor.unconsumed_tail))):
+            raise zipfile.BadZipFile(f'Incomplete or inconsistent compressed stream: {info.filename!r}')
     if count != info.file_size:
         raise zipfile.BadZipFile(f'Unexpected size: {info.filename!r}')
 
 
-def extraction_target(source, output):
-    if output is not None:
-        candidate = Path(output).expanduser().absolute()
-        if exists(candidate):
-            raise ValueError(f'Destination already exists: {candidate}')
-    else:
-        base = source.with_name(source.stem)
-        candidate, number = base, 2
-        while exists(candidate):
-            candidate = base.with_name(f'{base.name}-{number}')
-            number += 1
-    return candidate.parent.resolve(strict=True) / candidate.name
+def validate_staged_manifest(target, entries, encrypted):
+    """Even without --verify, do not publish a ZIP we would refuse to extract."""
+    expected = [(name, size) for _, name, size in entries]
+    with target.open('rb') as raw, bounded_zip(raw) as archive:
+        _, _, _, _, actual_encrypted, _ = archive_summary(archive, extract=True)
+        if [(i.filename, i.file_size) for i in archive.infolist()] != expected:
+            raise zipfile.BadZipFile('ZIP entries or sizes differ from the scanned inputs')
+        if actual_encrypted != encrypted:
+            raise zipfile.BadZipFile('ZIP encryption state differs from the requested mode')
 
+
+def extraction_target(source, output, *, plan=False):
+    base = Path(output).expanduser().absolute() if output is not None else source.with_name(source.stem)
+    result = OutputPlan(base, '', output is not None)
+    target = result.choose()
+    return result if plan else target
+
+
+def preflight_archive(raw_path, args):
+    path = Path(raw_path).expanduser().absolute()
+    if kind(path) != 'file':
+        raise ValueError('Select a regular ZIP file')
+    path = path.resolve(strict=True)
+    with path.open('rb') as raw:
+        identity = file_identity(os.fstat(raw.fileno()))
+        with bounded_zip(raw) as archive:
+            total, count, nodes, ratio, encrypted, _ = archive_summary(archive, args.extract_zip is not None)
+        if file_identity(os.fstat(raw.fileno())) != identity:
+            raise ValueError(f'Archive changed during preflight: {path}')
+    output_plan = extraction_target(path, args.output, plan=True) if args.extract_zip is not None else None
+    return path, identity, total, count, nodes, ratio, encrypted, output_plan
+
+
+def preflight_batch(args, confirmation_prompt):
+    """Inspect every distinct input before writes, passwords or post-actions."""
+    raw_paths = [args.extract_zip, *args.paths] if args.extract_zip is not None else [args.check_zip]
+    records, seen, failed, volumes = [], set(), False, {}
+    total = entries = 0
+    ratio = 0.0
+    for index, raw_path in enumerate(raw_paths, 1):
+        desktop.checkpoint(f'Inspecting archive {index}/{len(raw_paths)}')
+        key = os.path.normcase(os.path.abspath(os.path.expanduser(raw_path)))
+        if key in seen:
+            continue
+        seen.add(key)
+        if len(seen) > MAX_BATCH_ARCHIVES:
+            raise ResourceLimitError(f'Hard batch limit exceeded: {MAX_BATCH_ARCHIVES:,} distinct archives.')
+        try:
+            item = preflight_archive(raw_path, args)
+        except (ResourceLimitError, OperationCancelled):
+            raise  # Hard limits and cancellation stop the whole invocation.
+        except Exception as exc:
+            print(f'zipit: {raw_path}: {exc}', file=sys.stderr)
+            failed = True
+            continue
+        path, _, size, count, nodes, expansion, _, output_plan = item
+        total += size
+        entries += max(count, nodes)
+        ratio = max(ratio, expansion)
+        enforce_read_limits(total, entries)
+        if output_plan is not None and not args.dry_run:
+            parent = output_plan.base.parent
+            dev = parent.stat().st_dev
+            free = shutil.disk_usage(parent).free
+            used, available = volumes.get(dev, (0, free))
+            volumes[dev] = (used + size, min(free, available))
+        records.append(item)
+    if any(used > free for used, free in volumes.values()):
+        raise OSError('Not enough free disk space for the combined declared extraction size.')
+    if records and (total >= LARGE_BYTES or entries >= LARGE_ENTRIES or ratio >= LARGE_RATIO):
+        verb = 'extraction' if args.extract_zip is not None else 'archive check'
+        guard = ArchiveScopeGuard(args.confirm_large, confirmation_prompt)
+        guard.confirm(f'Large or unusually compressed {verb} selection: {len(records)} archive(s), '
+                      f'{human_size(total)}, {entries:,} entries/nodes, maximum expansion {ratio:.1f}:1.\n'
+                      'Continue only for the intended, trusted archive(s). Hard limits still apply.')
+    return records, failed
 
 def post_actions(target, args, description):
-    if args.copy:
+    if args.copy_file:
+        copy_published_files([target], args, description)
+    elif args.copy:
         try:
             copy_path(target)
             if not args.quiet:
@@ -547,20 +874,31 @@ def post_actions(target, args, description):
             print(f'{description}, but could not open file manager: {exc}', file=sys.stderr)
 
 
-def archive_command(args, results=None):
-    target, created, encrypted = None, False, False
+def copy_published_files(paths, args, description):
     try:
-        source = Path(args.list_zip or args.check_zip or args.extract_zip).expanduser().absolute()
+        copy_files(paths)
+        if not args.quiet:
+            print('Published output copied to Windows file clipboard.')
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(f'{description}, but file clipboard copy failed: {exc}', file=sys.stderr)
+
+
+def archive_command(args, results=None, record=None, budget=None):
+    target, staged, encrypted = None, None, False
+    try:
+        source = record[0] if record is not None else Path(args.list_zip).expanduser().absolute()
         if kind(source) != 'file':
             raise ValueError('Select a regular ZIP file')
         source = source.resolve(strict=True)
         with contextlib.ExitStack() as stack:
             raw = stack.enter_context(source.open('rb'))
-            standard = stack.enter_context(zipfile.ZipFile(raw, 'r'))
+            if record is not None and file_identity(os.fstat(raw.fileno())) != record[1]:
+                raise ValueError(f'Archive changed after preflight: {source}')
+            standard = stack.enter_context(bounded_zip(raw))
             infos = standard.infolist()
             archive = standard
-            total = sum(info.file_size for info in infos)
             if args.list_zip:
+                total = sum(info.file_size for info in infos)
                 print(f'Archive: {source}')
                 for info in infos:
                     print(f'{human_size(info.file_size):>12}  {info.filename!r}')
@@ -568,19 +906,21 @@ def archive_command(args, results=None):
                 if any(i.flag_bits & 1 or i.compress_type == 99 for i in infos):
                     print('Encrypted entries present; listing does not authenticate file data.')
                 return 0
-            encrypted = any(aes_details(i) is not None for i in infos)
-            # Validate all entries, even after finding the first encrypted entry.
-            for info in infos:
-                aes_details(info)
+            total, count, nodes, ratio, encrypted, plan = archive_summary(standard, args.extract_zip is not None)
+            if (total, count, nodes, ratio, encrypted) != record[2:7]:
+                raise ValueError(f'Archive metadata changed after preflight: {source}')
             if args.check_zip:
                 if encrypted:
                     archive, infos = aes_reader(stack, raw, infos, prompt=args.password_prompt)
-                for info in infos:
-                    read_entry(archive, info)
+                for i, info in enumerate(infos, 1):
+                    desktop.checkpoint(f'Checking archive: entry {i}/{len(infos)}', 0, info.file_size)
+                    read_entry(archive, info, budget=budget)
+                if file_identity(os.fstat(raw.fileno())) != record[1]:
+                    raise ValueError(f'Archive changed during check: {source}')
                 print(source if args.quiet else f'ZIP verified: {source} ({len(infos)} entries)')
                 return 0
-            plan = archive_plan(standard, allow_encrypted=encrypted)
-            target = extraction_target(source, args.output)
+            output_plan = record[7]
+            target = output_plan.choose()
             if args.dry_run:
                 print(f'Would extract to: {target}')
                 for info, _ in plan:
@@ -592,17 +932,25 @@ def archive_command(args, results=None):
             if encrypted:
                 archive, decoded = aes_reader(stack, raw, infos, prompt=args.password_prompt)
                 plan = [(info, parts) for info, (_, parts) in zip(decoded, plan)]
-            target.mkdir(mode=0o700)
-            created = True
-            for info, parts in plan:
-                path = target.joinpath(*parts)
+            desktop.checkpoint('Preparing extraction stage')
+            warn_staging(target.parent)
+            staged = Path(tempfile.mkdtemp(prefix='.zipit-stage-', suffix='.partial', dir=target.parent))
+            for i, (info, parts) in enumerate(plan, 1):
+                desktop.checkpoint(f'Extracting {source.name}: entry {i}/{len(plan)}', 0, info.file_size)
+                path = staged.joinpath(*parts)
                 if info.is_dir():
                     path.mkdir(parents=True, exist_ok=True)
-                    read_entry(archive, info)
+                    read_entry(archive, info, budget=budget)
                 else:
                     path.parent.mkdir(parents=True, exist_ok=True)
                     with path.open('xb') as output:
-                        read_entry(archive, info, output)
+                        read_entry(archive, info, output, budget=budget)
+                        output.flush()
+                        os.fsync(output.fileno())
+            if file_identity(os.fstat(raw.fileno())) != record[1]:
+                raise ValueError(f'Archive changed during extraction: {source}')
+        target = output_plan.publish(staged, directory=True)
+        staged = None
         if args.quiet:
             print(target)
         else:
@@ -610,19 +958,16 @@ def archive_command(args, results=None):
             print(f'Entries: {len(plan)} | Uncompressed: {human_size(total)} | '
                   + ('AES authentication and applicable CRCs checked' if encrypted else 'CRCs checked'))
     except (Exception, KeyboardInterrupt) as exc:
-        if created:
-            try:
-                shutil.rmtree(target)
-            except OSError as cleanup:
-                print(f'Could not remove incomplete extraction: {cleanup}', file=sys.stderr)
+        cleanup_stage(staged, directory=True)
         print(f'zipit: {exc or "Interrupted"}', file=sys.stderr)
-        return 1
+        # Internal stop signal; main preserves previously published folders and
+        # maps cancellation or a runtime hard-budget failure to exit code 1.
+        return 3 if isinstance(exc, (OperationCancelled, KeyboardInterrupt, ResourceLimitError)) else 1
     if results is not None:
         results.append(target)
     else:
         post_actions(target, args, 'Extraction completed')
     return 0
-
 
 DEFAULTS = dict(share=False, date=False, verify=False, copy=False, reveal=False, quiet=False, level=6, encrypt=False)
 
@@ -746,6 +1091,7 @@ foreach ($item in $items) {
         if ($s.Description -ne $marker) { throw "Refusing to modify an unrelated shortcut: $p" }
     }
 }
+$stale = $false
 foreach ($item in $items) {
     $p = Join-Path $folder $item.Name
     if ($d.action -eq 'install') {
@@ -758,9 +1104,17 @@ foreach ($item in $items) {
     } elseif ($d.action -eq 'uninstall') {
         if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p; Write-Output "Removed: $p" }
     } else {
-        if (Test-Path -LiteralPath $p) { Write-Output "Installed: $p" } else { Write-Output "Not installed: $p" }
+        if (Test-Path -LiteralPath $p) {
+            $s = $w.CreateShortcut($p)
+            $expected = '"' + $d.script + '" ' + $item.Mode
+            if ($s.TargetPath -ne $d.target -or $s.Arguments -cne $expected -or -not (Test-Path -LiteralPath $s.TargetPath -PathType Leaf)) {
+                Write-Output "Stale: $p"
+                $stale = $true
+            } else { Write-Output "Installed: $p" }
+        } else { Write-Output "Not installed (optional): $p" }
     }
 }
+if ($stale) { exit 1 }
 ''')
 
 
@@ -783,28 +1137,37 @@ def explorer_command(argv):
 
 
 def explorer_selection(mode, paths):
-    """Explorer forwards a whole selection to one process, not through cmd.exe."""
+    """Explorer forwards the whole selection; GUI owns prompts and cancellation."""
     out, err = io.StringIO(), io.StringIO()
-    code = 1
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        try:
-            if not paths:
-                raise ValueError('No Explorer selection was supplied')
-            if any(not Path(p).is_absolute() for p in paths):
-                raise ValueError('Explorer must supply absolute paths')
-            old_cwd = Path.cwd()
+    def operation(password_prompt, confirmation_prompt):
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             try:
-                os.chdir(Path(paths[0]).parent)
-                argv = (['--no-quiet', '--extract', paths[0], '--', *paths[1:]]
-                        if mode == '--explorer-extract' else
-                        ['--no-quiet', *(['--encrypt'] if mode == '--explorer-encrypt' else []), '--', *paths])
-                code = main(argv, password_prompt=gui_password if sys.platform == 'win32' else terminal_password,
-                            confirmation_prompt=gui_confirmation if sys.platform == 'win32' else terminal_confirmation)
-            finally:
-                os.chdir(old_cwd)
-        except (Exception, KeyboardInterrupt, SystemExit) as exc:
-            print(f'zipit: {exc or "Interrupted"}', file=sys.stderr)
-    message = (out.getvalue() + '\n' + err.getvalue()).strip() or 'Done.'
+                if not paths:
+                    raise ValueError('No Explorer selection was supplied')
+                if any(not Path(p).is_absolute() for p in paths):
+                    raise ValueError('Explorer must supply absolute paths')
+                old_cwd = Path.cwd()
+                try:
+                    os.chdir(Path(paths[0]).parent)
+                    argv = (['--no-quiet', '--extract', paths[0], '--', *paths[1:]]
+                            if mode == '--explorer-extract' else
+                            ['--no-quiet', *(['--encrypt'] if mode == '--explorer-encrypt' else []), '--', *paths])
+                    return main(argv, password_prompt=password_prompt,
+                                confirmation_prompt=confirmation_prompt)
+                finally:
+                    os.chdir(old_cwd)
+            except (Exception, KeyboardInterrupt, SystemExit) as exc:
+                print(f'zipit: {exc or "Interrupted"}', file=sys.stderr)
+                return 1
+    try:
+        if sys.platform == 'win32':
+            code = desktop.run_progress(operation)
+        else:
+            code = operation(terminal_password, terminal_confirmation)
+    except (Exception, KeyboardInterrupt) as exc:
+        err.write(f'zipit: {exc or "Interrupted"}')
+        code = 1
+    message = (out.getvalue() + '\n' + err.getvalue()).strip() or ('Operation failed.' if code else 'Done.')
     if sys.platform == 'win32':
         import ctypes
         ctypes.windll.user32.MessageBoxW(None, message[:6000], 'zipit', 0x10 if code else 0x40)
@@ -813,17 +1176,101 @@ def explorer_selection(mode, paths):
     return code
 
 
+def doctor_command(argv):
+    """Read-only diagnostics; no network, repair, secret values or installation."""
+    parser = argparse.ArgumentParser(prog='zipit doctor', description='Inspect this installation without changing it.')
+    parser.parse_args(argv)
+    print(f'zipit {VERSION} | package: ziptit')
+    print(f'Python: {sys.version.split()[0]} ({sys.executable})')
+    print(f'Platform: {sys.platform} | module: {Path(__file__).resolve()}')
+    candidates = desktop.command_candidates('zipit')
+    print('PATH candidates (filesystem only; shell aliases are not checked):')
+    for path in candidates:
+        print(f'  {path}')
+    if not candidates:
+        print('  Not found on PATH; direct Python invocation may still work.')
+    elif len(candidates) > 1:
+        print('  WARNING: multiple command locations; check which your shell resolves.')
+    failed = False
+    saved = {}
+    print(f'Settings path: {config_path()}')
+    try:
+        saved = load_settings()
+        print('Settings: valid' if saved else 'Settings: built-in defaults')
+    except (OSError, ValueError):
+        print('Settings: INVALID or unreadable; inspect locally. No values displayed.')
+        failed = True
+    try:
+        aes_backend()
+        print(f'AES backend: pyzipper {AES_BACKEND_VERSION} (importable)')
+    except RuntimeError:
+        print(f'AES backend: unavailable or unsupported (optional; requires pyzipper {AES_BACKEND_VERSION})')
+        if saved.get('encrypt'):
+            print('  ERROR: encryption is enabled in settings but the backend is unavailable.')
+            failed = True
+    if sys.platform == 'win32':
+        try:
+            import tkinter  # Import only: not a desktop availability claim.
+            print('Tcl/Tk: importable; actual desktop not tested')
+        except (ImportError, OSError):
+            print('Tcl/Tk: unavailable; Explorer progress and password windows require it.')
+        print('Explorer shortcuts:')
+        if explorer_command(['status']):
+            print('  WARNING: shortcut status failed or a managed shortcut is stale.')
+            failed = True
+    else:
+        print('Explorer integration: Windows only')
+    return int(failed)
+
+
+def write_with_progress(archive, path, name, expected, index, total):
+    """Keep the standard write path for CLI; stream desktop files in bounded chunks."""
+    if desktop.active() is None or name.endswith('/'):
+        archive.write(path, name)
+        return
+    info_cls = getattr(archive, 'zipinfo_cls', zipfile.ZipInfo)
+    info = info_cls.from_file(path, name, strict_timestamps=False)
+    info.compress_type = archive.compression
+    info._compresslevel = archive.compresslevel
+    count = 0
+    with path.open('rb') as source:
+        if file_identity(os.fstat(source.fileno())) != expected:
+            raise ValueError(f'Source changed before opening: {path}')
+        with archive.open(info, 'w', force_zip64=info.file_size >= (1 << 31) - 1) as output:
+            while True:
+                desktop.checkpoint(f'Compressing: entry {index}/{total}', count, info.file_size)
+                chunk = source.read(1024 * 1024)
+                if not chunk:
+                    break
+                count += len(chunk)
+                if count > expected[3]:
+                    raise ValueError(f'Source grew while reading: {path}')
+                output.write(chunk)
+        if count != expected[3] or file_identity(os.fstat(source.fileno())) != expected:
+            raise ValueError(f'Source changed while reading: {path}')
+    desktop.checkpoint(f'Compressing: entry {index}/{total}', count, info.file_size)
+
+
 def main(argv=None, *, password_prompt=None, confirmation_prompt=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] == 'settings':
         return settings_command(argv[1:])
     if argv and argv[0] == 'explorer':
         return explorer_command(argv[1:])
+    if argv and argv[0] == 'doctor':
+        return doctor_command(argv[1:])
     if argv and argv[0] in ('--explorer-zip', '--explorer-extract', '--explorer-encrypt'):
         return explorer_selection(argv[0], argv[1:])
     parser = argparse.ArgumentParser(
-        prog='zipit', description='Create, inspect, verify or extract ZIP archives.',
-        epilog='Examples: zipit | zipit --extract a.zip b.zip | zipit settings | zipit explorer install')
+        prog='zipit', formatter_class=argparse.RawDescriptionHelpFormatter,
+        description='Everyday ZIP companion.\n\nCommon workflows:\n'
+                    '  zipit                       Archive the current folder\n'
+                    '  zipit Project --verify      Package and verify\n'
+                    '  zipit Project --encrypt     Password-protect\n'
+                    '  zipit --extract a.zip b.zip Unpack into new folders\n'
+                    '  zipit settings              Inspect saved preferences\n'
+                    '  zipit doctor                Diagnose the installation',
+        epilog='Windows Explorer: zipit explorer install. Paths named settings, explorer or doctor: prefix ./ or use an absolute path.')
     parser.add_argument('paths', nargs='*', help='Files or folders (default: current folder); additional ZIPs with --extract')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--list', dest='list_zip', metavar='ZIP', help='List archive entries without extracting')
@@ -837,25 +1284,32 @@ def main(argv=None, *, password_prompt=None, confirmation_prompt=None):
     parser.add_argument('--reveal', action='store_true', default=None, help='Reveal archive in file manager after creation')
     parser.add_argument('--dry-run', action='store_true', help='Preview archive and exclusions; write nothing')
     parser.add_argument('--confirm-large', action='store_true',
-                        help='Authorize broad/large compression for this invocation only (otherwise confirm protected paths, 5 GiB or 50,000 entries)')
+                         help='Authorize broad/large compression, extraction or check for this invocation only; hard read limits remain')
     parser.add_argument('--verify', action='store_true', default=None, help='Read back ZIP entries and check sizes and CRCs')
-    parser.add_argument('--copy', action='store_true', default=None, help='Copy the absolute ZIP path to the system clipboard')
+    clip = parser.add_mutually_exclusive_group()
+    clip.add_argument('--copy', action='store_true', default=None, help='Copy the absolute output path as text')
+    clip.add_argument('--copy-file', action='store_true', help='Copy published files/folders as Windows file-drop items (one invocation)')
     parser.add_argument('-q', '--quiet', action='store_true', default=None, help='Print only the archive path on success; keep warnings and errors on stderr')
     parser.add_argument('--encrypt', action='store_true', default=None, help='Create AES-256 encrypted ZIP; securely prompt for passphrase')
     parser.add_argument('--level', type=int, choices=range(10), help='Compression level 0-9 (built-in: 6)')
+    overrides = parser.add_argument_group('One-off saved preference overrides')
     for key in DEFAULTS:
         if key != 'level':
-            parser.add_argument('--no-' + key, dest=key, action='store_false', default=None,
+            overrides.add_argument('--no-' + key, dest=key, action='store_false', default=None,
                                 help='Override the saved ' + key + ' preference')
     parser.add_argument('--version', action='version', version=f'%(prog)s {VERSION}')
     args = parser.parse_intermixed_args(argv)
     args.password_prompt = password_prompt or terminal_password
+    if args.copy_file and sys.platform != 'win32':
+        parser.error('--copy-file requires a Windows desktop session')
     archive_mode = any(x is not None for x in (args.list_zip, args.check_zip, args.extract_zip))
     if archive_mode:
-        if args.share or args.exclude or args.contents or args.date or args.verify or args.encrypt or args.confirm_large or args.level is not None:
+        if args.share or args.exclude or args.contents or args.date or args.verify or args.encrypt or args.level is not None:
             parser.error('Archive operations cannot be combined with compression options')
-        if args.extract_zip is None and (args.paths or args.output is not None or args.copy or args.reveal or args.dry_run):
+        if args.extract_zip is None and (args.paths or args.output is not None or args.copy or args.copy_file or args.reveal or args.dry_run):
             parser.error('Extra inputs, -o, --copy, --reveal and --dry-run require compression or --extract')
+        if args.list_zip is not None and args.confirm_large:
+            parser.error('--confirm-large does not apply to metadata-only listing')
         if not (args.list_zip or args.check_zip or args.extract_zip):
             parser.error('Archive path must not be empty')
         if args.extract_zip is not None and args.paths and args.output is not None:
@@ -868,18 +1322,25 @@ def main(argv=None, *, password_prompt=None, confirmation_prompt=None):
     for key, default in DEFAULTS.items():
         if getattr(args, key) is None:
             setattr(args, key, saved.get(key, default))
+    if args.copy_file:
+        args.copy = False  # Explicit file-drop action overrides saved path-copy.
     if archive_mode:
-        if args.extract_zip is None or not args.paths:
-            return archive_command(args)
-        results, failed, seen = [], False, set()
-        for raw in [args.extract_zip] + args.paths:
-            identity = os.path.normcase(os.path.abspath(os.path.expanduser(raw)))
-            if identity in seen:
-                continue
-            seen.add(identity)
-            args.extract_zip = raw
-            failed = bool(archive_command(args, results)) or failed
-        if results and args.copy:
+        if args.list_zip is not None:
+            return int(bool(archive_command(args)))
+        try:
+            records, failed = preflight_batch(args, confirmation_prompt)
+        except (Exception, KeyboardInterrupt) as exc:
+            print(f'zipit: {exc or "Interrupted"}', file=sys.stderr)
+            return 1
+        results, budget = [], ReadBudget()
+        for record in records:
+            code = archive_command(args, results, record, budget)
+            failed = bool(code) or failed
+            if code == 3:
+                break
+        if results and args.copy_file:
+            copy_published_files(results, args, 'Extraction completed')
+        elif results and args.copy:
             try:
                 copy_path('\n'.join(map(str, results)))
                 if not args.quiet:
@@ -894,18 +1355,22 @@ def main(argv=None, *, password_prompt=None, confirmation_prompt=None):
             except OSError as exc:
                 print(f'Extraction completed, but could not open file manager: {exc}', file=sys.stderr)
         return int(failed)
-    created, target, password = False, None, None
+    staged, target, password = None, None, None
     interactive = sys.stderr.isatty() and not args.quiet
     start = time.monotonic()
     try:
+        desktop.checkpoint('Resolving selected paths')
         sources = sources_from(args.paths)
-        target = destination(sources, args.output, args.date)
+        output_plan = destination(sources, args.output, args.date, plan=True)
+        target = output_plan.choose()
         guard = ArchiveScopeGuard(args.confirm_large, confirmation_prompt)
         guard.before_scan(sources, target)
         if interactive:
             print('Scanning inputs...', file=sys.stderr)
+        snapshots = {}
         entries, skipped = manifest(sources, args.contents, args.share, args.exclude,
-                                    on_progress=lambda total, count: guard.during_scan(total, count, target))
+                                    on_progress=lambda total, count: guard.during_scan(total, count, target),
+                                    snapshots=snapshots)
         total = sum(size for _, _, size in entries)
         count = sum(not name.endswith('/') for _, name, _ in entries)
         if args.dry_run:
@@ -924,37 +1389,45 @@ def main(argv=None, *, password_prompt=None, confirmation_prompt=None):
             print(AES_WARNING, file=sys.stderr)
             password = new_password(args.password_prompt)
             factory = backend.AESZipFile
-        with target.open('xb') as raw:
-            created = True
+        desktop.checkpoint('Preparing archive stage')
+        warn_staging(target.parent)
+        with tempfile.NamedTemporaryFile(mode='w+b', prefix='.zipit-stage-', suffix='.partial',
+                                         dir=target.parent, delete=False) as raw:
+            staged = Path(raw.name)
             with factory(raw, 'w', compression=zipfile.ZIP_DEFLATED,
                          compresslevel=args.level, allowZip64=True, strict_timestamps=False) as archive:
                 if args.encrypt:
                     archive.setpassword(password)
                     archive.setencryption(backend.WZ_AES, nbits=256, force_wz_aes_version=2)
                 last = 0.0
-                for i, (path, name, _) in enumerate(entries, 1):
-                    kind(path)
-                    archive.write(path, name)
+                for i, (path, name, size) in enumerate(entries, 1):
+                    desktop.checkpoint(f'Compressing: entry {i}/{len(entries)}', 0, size)
+                    check_source(path, snapshots[path])
+                    write_with_progress(archive, path, name, snapshots[path], i, len(entries))
+                    check_source(path, snapshots[path])
                     now = time.monotonic()
                     if interactive and (now - last >= 0.2 or i == len(entries)):
                         print(f'\rCompressing: {i}/{len(entries)} entries ({100*i//len(entries)}%)', end='', file=sys.stderr, flush=True)
                         last = now
+            raw.flush()
+            os.fsync(raw.fileno())
         if interactive and entries:
             print(file=sys.stderr)
+        desktop.checkpoint('Checking staged archive manifest')
+        validate_staged_manifest(staged, entries, args.encrypt)
         if args.encrypt or args.verify:
+            desktop.checkpoint('Verifying completed archive')
             if interactive:
                 print('Verifying ZIP...', file=sys.stderr)
             if args.encrypt:
-                verify_encrypted_archive(target, entries, password)
+                verify_encrypted_archive(staged, entries, password)
             else:
-                verify_archive(target, entries)
-        result = target.stat().st_size
+                verify_archive(staged, entries)
+        result = staged.stat().st_size
+        target = output_plan.publish(staged)
+        staged = None
     except (Exception, KeyboardInterrupt) as exc:
-        if created and target is not None:
-            try:
-                target.unlink()
-            except OSError as cleanup:
-                print(f'Could not remove incomplete ZIP: {cleanup}', file=sys.stderr)
+        cleanup_stage(staged)
         print(f'\nzipit: {exc or "Interrupted"}', file=sys.stderr)
         return 1
     if args.quiet:

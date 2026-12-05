@@ -1,0 +1,38 @@
+# Changelog
+
+Distribution/repository name: `ziptit`. Installed command: `zipit`.
+
+## 1.2.0 — unreleased P1+P2 candidate
+
+### Reliability and safety (P1)
+
+- Stage ZIP archives and extracted directory trees beside their intended destinations; publish completed results without overwriting a competing writer. Report residual stages and retain originals.
+- Bound ZIP metadata, entries, path depth, combined declared/actual read sizes and batch size. Require fresh approval for large or suspicious expansion and reject unsupported safe-publication filesystems.
+- Apply one portable entry policy to creation and extraction, including case/Unicode conflicts and invalid or reserved filename components. Check source identity and staged manifest before publication.
+
+### Everyday usability (P2)
+
+- Add opt-in Windows `--copy-file` for published files/folders. Preserve `--copy` as path text and saved settings semantics.
+- Add an Explorer progress window, cooperative cancellation and UI-thread password/consent prompts. Keep already published results on cancellation; no force termination.
+- Add read-only `zipit doctor` with PATH candidates, settings validity, optional AES backend and managed shortcut diagnostics.
+- Put common workflows first in help and separate saved-preference overrides. Move desktop helpers into `zipit_desktop.py`; update wheel and manual installation together.
+
+### Release acceptance
+
+- Windows local validation is required, including real AES and 7-Zip interoperability and targeted P1/P2 tests. Native Explorer/clipboard and storage testing remain pending. Linux/macOS native validation is deferred; no GitHub Actions requirement.
+- This is not a published stable release. Version tagging follows acceptance. License selection is an owner decision; no license has been assumed.
+- Reusable exclusion files and incremental backup remain planned for v1.3.
+
+## 1.1.0 — released
+
+- Optional AES-256 AE-2 creation, hidden password prompts, encrypted inspection/extraction and mandatory read-back authentication with the reviewed optional backend.
+- Explicit per-invocation broad/large compression confirmation; Windows drive/share destination restrictions.
+- Windows validation: 85 passed, 0 failed, 1 environmental skip; real AES and independent 7-Zip tests passed. Desktop and other-platform evidence remain distinct.
+
+## 1.0.0 — released
+
+- ZIP listing/checking, safe non-overwriting batch extraction, persistent preferences and opt-in per-user Windows Send To integration.
+
+## 0.x — initial releases
+
+- One-command current-folder or mixed-input ZIP creation, naming, filters, verification, quiet output, clipboard path copy and file-manager reveal.

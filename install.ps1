@@ -13,7 +13,7 @@ if ($Encryption) {
 }
 $bin = Join-Path $HOME 'bin'
 New-Item -ItemType Directory -Force -Path $bin | Out-Null
-Copy-Item (Join-Path $PSScriptRoot 'zipit.py'), (Join-Path $PSScriptRoot 'zipit.cmd') -Destination $bin
+Copy-Item (Join-Path $PSScriptRoot 'zipit.py'), (Join-Path $PSScriptRoot 'zipit_desktop.py'), (Join-Path $PSScriptRoot 'zipit.cmd') -Destination $bin
 $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
 if (($userPath -split ';') -notcontains $bin) {
     [Environment]::SetEnvironmentVariable('Path', ("$userPath;$bin").Trim(';'), 'User')

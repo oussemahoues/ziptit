@@ -23,6 +23,7 @@ def main():
     if tool is None:
         print('BLOCKED: install 7-Zip and add its executable to PATH.', file=sys.stderr)
         return 1
+    print(f'AES backend: pyzipper {zipit.AES_BACKEND_VERSION}')
     print(f'Independent archive tool: {tool}')
     os.environ['ZIPIT_REQUIRE_7ZIP'] = '1'
     suite = unittest.defaultTestLoader.discover('tests')
@@ -37,7 +38,7 @@ def main():
         if allowed.get(test.id()) != reason:
             unexpected.append(test.id())
         print(f'SKIP: {test.id()} ({reason})', file=sys.stderr)
-    if unexpected or not result.wasSuccessful() or result.testsRun < 86:
+    if unexpected or not result.wasSuccessful() or result.testsRun < 130:
         print('LOCAL RELEASE GATE FAILED', file=sys.stderr)
         return 1
     print('LOCAL RELEASE GATE PASSED for this host; desktop and other-platform checks remain separate.')

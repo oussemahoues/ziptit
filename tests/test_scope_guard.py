@@ -192,24 +192,28 @@ class ScopeGuardTests(unittest.TestCase):
             zipit.destination([root], self.target)
 
     def test_explorer_routes_confirmation_to_gui(self):
-        # Test dispatch without opening actual desktop dialogs or scanning a drive.
+        # The desktop boundary marshals these callbacks to the UI thread.
         import ctypes
+        confirm = Mock(return_value=False)
+        password = Mock()
         with patch.object(sys, 'platform', 'win32'), \
                 patch.object(zipit, 'main', return_value=0) as main, \
+                patch.object(zipit.desktop, 'run_progress', side_effect=lambda op: op(password, confirm)), \
                 patch.object(ctypes, 'windll', create=True):
             self.assertEqual(zipit.explorer_selection('--explorer-zip', [str(self.source)]), 0)
-        self.assertIs(main.call_args.kwargs['confirmation_prompt'], zipit.gui_confirmation)
+        self.assertIs(main.call_args.kwargs['confirmation_prompt'], confirm)
+        self.assertIs(main.call_args.kwargs['password_prompt'], password)
         self.assertNotIn('--confirm-large', main.call_args.args[0])
 
     def test_gui_defaults_to_no_and_checks_explicit_yes(self):
-        import ctypes
-        with patch.object(ctypes, 'windll', create=True) as windll:
-            box = windll.user32.MessageBoxW
-            box.return_value = 7
-            self.assertFalse(zipit.gui_confirmation('warning'))
-            self.assertEqual(box.call_args.args[-1] & 0x100, 0x100)
-            box.return_value = 6
-            self.assertTrue(zipit.gui_confirmation('warning'))
+        box, dialog, parent = Mock(), Mock(), object()
+        box.NO = 'no'
+        box.askyesno.return_value = False
+        self.assertFalse(zipit.desktop.ask_prompt('confirm', 'warning', parent, box, dialog))
+        self.assertEqual(box.askyesno.call_args.kwargs['default'], 'no')
+        self.assertIs(box.askyesno.call_args.kwargs['parent'], parent)
+        box.askyesno.return_value = True
+        self.assertTrue(zipit.desktop.ask_prompt('confirm', 'warning', parent, box, dialog))
 
 
 if __name__ == '__main__':

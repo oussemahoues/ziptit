@@ -233,6 +233,20 @@ class RealAESTests(EncryptionFixture):
         self.assertFalse(self.target.exists())
         copy.assert_not_called()
 
+    def test_aes_understated_uncompressed_size_rejected(self):
+        self.create_encrypted()
+        # AE-2 authenticates ciphertext, not the declared uncompressed size.
+        # Modify metadata only; authentication of the ciphertext is unchanged.
+        data = bytearray(self.target.read_bytes())
+        central = data.rfind(b'PK\x01\x02')
+        struct.pack_into('<I', data, 22, 5)
+        struct.pack_into('<I', data, central + 24, 5)
+        self.target.write_bytes(data)
+        self.invoke('--check', self.target, prompt=lambda _: SECRET, expected=1)
+        self.invoke('--extract', self.target, prompt=lambda _: SECRET, expected=1)
+        self.assertFalse(self.root.joinpath('output').exists())
+        self.assertFalse(list(self.root.glob('.zipit-stage-*.partial')))
+
     def test_batch_mixed_archives(self):
         self.create_encrypted()
         plain = self.root / 'plain.zip'
@@ -249,6 +263,28 @@ class RealAESTests(EncryptionFixture):
             self.invoke('--explorer-encrypt', self.file)
         with zipfile.ZipFile(self.file.with_name('input.txt.zip')) as z:
             self.assertEqual(zipit.aes_details(z.infolist()[0]), (2, 3))
+
+    def test_desktop_streamed_aes_roundtrip_and_cancel(self):
+        # Exercise the same bounded-chunk write path as the Explorer worker.
+        import zipit_desktop as desktop
+        self.file.write_bytes(os.urandom(2 * 1024 * 1024))
+        state = desktop.ProgressState()
+        with desktop.using_progress(state):
+            self.invoke(self.file, '-o', self.target, '--encrypt', prompt=lambda _: SECRET)
+        self.invoke('--extract', self.target, prompt=lambda _: SECRET)
+        self.assertEqual((self.root / 'output/input.txt').read_bytes(), self.file.read_bytes())
+        self.target.unlink()
+        state = desktop.ProgressState()
+        original = state.checkpoint
+        def cancel(phase=None, done=None, total=None):
+            if phase and phase.startswith('Compressing') and done and done < total:
+                state.cancel()
+            original(phase, done, total)
+        state.checkpoint = cancel
+        with desktop.using_progress(state):
+            self.invoke(self.file, '-o', self.target, '--encrypt', prompt=lambda _: SECRET, expected=1)
+        self.assertFalse(self.target.exists())
+        self.assertFalse(list(self.root.glob('.zipit-stage-*.partial')))
 
     def test_independent_7zip_interoperability(self):
         # Password on argv here is an intentionally public test fixture, not user data.
