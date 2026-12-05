@@ -1,6 +1,6 @@
 # v1.1 roadmap — password-protected ZIPs
 
-Status: planned; not implemented in v1.0.
+Status: v1.1 release candidate implemented locally. Ordinary and policy tests pass; real AES and independent interoperability tests are pending because the sandbox cannot download the backend. Do not promote to the stable branch until required CI checks pass. Native Explorer desktop behavior remains unvalidated.
 
 ## User experience
 
@@ -8,6 +8,10 @@ Status: planned; not implemented in v1.0.
 - `zipit --extract encrypted.zip`: recognize supported encryption and prompt once per archive, with clear wrong-password and unsupported-format errors. Continue to support unencrypted ZIPs and multiple selected ZIPs. `--check` and `--verify` must authenticate encrypted entries as applicable.
 - Windows Explorer: add **ZIP selection (password protected)** via the existing Send To mechanism; use a secure password-entry dialog. Extraction of encrypted selections should prompt when required. Cancellation must not leave incomplete archives or folders.
 - Optional settings can choose an encryption preference or prompt policy only; never persist passwords. Noninteractive automation must use an explicitly designed protected input mechanism (for example, a password file descriptor), not plaintext argv, shell history or environment defaults.
+
+## Large-scope protection (v1.1)
+
+Require per-invocation confirmation before scanning recognized broad sources (home/profile, system/application-data, drive/share and mounted roots), or when scanned included inputs reach 5 GiB or 50,000 entries. Terminal consent requires uppercase `YES`; Explorer defaults to No; noninteractive use fails closed unless `--confirm-large` was explicitly supplied. The override cannot be persisted. Windows root archiving requires an explicit destination outside the selected roots; POSIX `/` remains unsupported. Preserve no-overwrite, link-rejection and cleanup safeguards even after confirmation.
 
 ## Implementation strategy
 
@@ -21,4 +25,5 @@ ZIP AES does not normally encrypt filenames or other central-directory metadata.
 2. Wrong password, corrupted ciphertext/authentication data, cancellation and missing backend produce actionable errors and no published partial output. No weak or plaintext fallback.
 3. Preserve v1.0 no-overwrite, path-validation, link-rejection, batch-extraction, manifest and cleanup safeguards. Authenticate encrypted entry data before reporting success; test malicious archive paths with encryption as well as ordinary ZIPs.
 4. Demonstrate that passwords are not present in process arguments, settings, logs or command history. Test prompt behavior in terminals and Explorer, including cancel and wrong-password retry.
-5. Pass the full regression suite and cross-platform CI; perform native Windows desktop tests before calling the Explorer encryption flow validated. Document the optional installation and backend dependency tradeoff.
+5. Test broad/large scope detection, cancellation before output or password entry, quiet and unattended behavior, explicit override, root destination constraints and Explorer dialog dispatch.
+6. Pass the full regression suite and cross-platform CI; perform native Windows desktop tests before calling the Explorer encryption flow validated. Document the optional installation and backend dependency tradeoff.

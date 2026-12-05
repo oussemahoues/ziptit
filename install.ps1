@@ -1,6 +1,15 @@
+param([switch]$Encryption)
 $ErrorActionPreference = 'Stop'
 if (-not (Get-Command py -ErrorAction SilentlyContinue) -and -not (Get-Command python -ErrorAction SilentlyContinue)) {
     throw 'Python 3.8 or later is required. Install Python first.'
+}
+if ($Encryption) {
+    if (Get-Command py -ErrorAction SilentlyContinue) {
+        & py -3 -m pip install 'pyzipper==0.4.0'
+    } else {
+        & python -m pip install 'pyzipper==0.4.0'
+    }
+    if ($LASTEXITCODE -ne 0) { throw 'Encryption dependency installation failed; existing zipit files were not changed.' }
 }
 $bin = Join-Path $HOME 'bin'
 New-Item -ItemType Directory -Force -Path $bin | Out-Null

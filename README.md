@@ -1,10 +1,10 @@
 # zipit
 
-A small, dependency-free ZIP companion for everyday packaging, inspection and extraction. Run `zipit` inside a directory to archive it, or pass files and folders. Version 1.0.0.
+A small ZIP companion for everyday packaging, inspection and extraction, with optional AES password protection. Run `zipit` inside a directory to archive it, or pass files and folders. Version 1.1.0 release candidate; encrypted end-to-end tests must pass before stable publication.
 
 ## Install
 
-Requires Python 3.8 or later. No third-party runtime packages or external ZIP programs.
+Requires Python 3.8 or later. Ordinary ZIP operations require no third-party runtime packages or external ZIP programs. AES encryption is optional and requires the reviewed `pyzipper==0.4.0` backend.
 
 ### Recommended: pipx (Windows, Linux, macOS)
 
@@ -61,7 +61,7 @@ zipit [paths ...] [options]
 
 | Command | Result |
 | --- | --- |
-| `zipit` or `zipit .` | Archive the current directory beside it. |
+| `zipit` or `zipit .` | Archive the current directory beside it; broad or large selections require explicit confirmation. |
 | `zipit Project` | Archive a selected directory. |
 | `zipit report.pdf` | Create `report.pdf.zip`. |
 | `zipit a.pdf b.txt Project` | Bundle mixed inputs into `archive.zip`. |
@@ -76,6 +76,7 @@ zipit [paths ...] [options]
 | `zipit --share --dry-run` | Preview included/excluded paths and destination without writing. |
 | `zipit --share --date --reveal` | Create a timestamped sharing archive and locate it. |
 | `zipit --verify` | Read the finished archive and check its entries, sizes and CRCs. |
+| `zipit --encrypt` | Create an AES-256 AE-2 ZIP using hidden passphrase entry and mandatory verification. |
 | `zipit --copy` | Copy the absolute ZIP path as plain text to the clipboard. |
 | `zipit -q` or `zipit --quiet` | Print only the absolute ZIP path on successful creation. |
 | `zipit --share --verify --copy` | Create a filtered archive, verify it, and copy its path. |
@@ -83,12 +84,36 @@ zipit [paths ...] [options]
 | `zipit --check bundle.zip` | Check an existing archive's sizes and CRCs. |
 | `zipit --extract a.zip b.zip` | Extract one or more archives to separate new folders. |
 | `zipit --level 9` | Override compression level (0-9). |
+| `zipit --confirm-large` | Explicitly approve a broad or large selection for this command only. |
 | `zipit settings` | Display effective settings, built-in defaults and source. |
-| `zipit explorer install` | Add Windows Explorer Send To ZIP and Extract actions. |
+| `zipit explorer install` | Add Windows Explorer Send To ZIP, Extract and password-protected ZIP actions. |
 | `zipit --version` | Show installed version. |
 | `zipit --help` or `zipit -h` | Show all options. |
 
 Quote paths with spaces and glob patterns for consistent shell behavior. Use `./-filename` for names starting with a hyphen. Options can be combined; `--dry-run` always displays the preview and suppresses creation, verification, clipboard copy and reveal (even with `--quiet`). `--contents` requires exactly one directory; nested directory structures are preserved.
+
+### Accidental large-archive protection
+
+Ordinary projects, files and folders still ZIP without a confirmation prompt. The scope guard checks both implicit and explicit selections (including `zipit`, `zipit .`, globs and Explorer selections). It requires fresh confirmation in either of these cases:
+
+- **Before recursive scanning:** a home/profile directory, its parent container, a drive/share or mounted filesystem root, or a recognized broad system/application-data location. On Windows this includes the system/profile containers at drive roots (Windows, Users, Program Files, ProgramData, Recovery, Recycle Bin and System Volume Information), profile AppData and environment-defined system/application folders. On macOS/Linux it includes conventional system, home, application-data and storage containers. Ordinary subfolders are not blocked merely because they live within a protected directory.
+- **During scanning:** the included input reaches **5 GiB of uncompressed file data or 50,000 entries** (files plus directories, combined across all selected sources). Excluded files and pruned subtrees are not counted toward those thresholds. Confirmation occurs before archive creation and before any encryption password prompt. A directory listing may already have been read; the guard is not a scan-time or resource quota.
+
+At a terminal, type uppercase `YES` to continue; any other answer, EOF or cancellation stops the operation with exit code 1 and no new archive. Explorer uses a native Yes/No warning dialog, defaulting to No. One affirmative answer covers that invocation; broad selections already approved before scanning are not prompted again at the size threshold. Quiet mode does not suppress safety confirmation. A dry run can also require approval because it scans the same source scope, but never creates output.
+
+In unattended use, if confirmation is required, the command fails closed rather than reading redirected/piped input as consent. Pass `--confirm-large` only when the selection is intentional. It is invocation-only, not a saved setting. Example in PowerShell:
+
+```powershell
+zipit "D:\LargeProject" --confirm-large --verify
+```
+
+Windows drive and UNC share roots additionally require an explicit output ZIP path outside every selected root. For example, after confirming that the destination exists and is suitable:
+
+```powershell
+zipit 'D:\' -o 'E:\Backups\D-drive.zip'
+```
+
+The same prompt applies to this explicit root selection, unless `--confirm-large` is supplied. A root selected from Explorer or a bare command at a drive root without `-o` is refused with a hint to use the CLI. Archiving the entire POSIX `/` filesystem remains unsupported. Root and system-folder selections can still fail on unreadable files, links, junctions or other unsupported entries; confirmation never disables those safeguards. This is not a system imaging or disaster-recovery tool.
 
 ### Verified sharing and scripting
 
@@ -134,7 +159,7 @@ zipit --extract package.zip --dry-run
 
 Listing is read-only; checking reads the entries and checks sizes and CRCs without extracting. Extracting creates a new folder beside each input ZIP, named after its stem (`package`, `package-2`, etc.). An explicit `-o` is allowed for one archive only; its parent must exist and its destination must not exist. The original ZIP is never deleted. Multiple inputs are processed independently; a failure does not undo a successful extraction of another archive. Duplicate input paths are skipped, and any failure returns exit code 1. Quiet extraction prints one successful output path per line. With multiple successful extractions, `--copy` copies the newline-separated result paths and `--reveal` requests the file manager for the first result. Dry run displays the proposed paths without creating files or launching desktop actions.
 
-Before extraction, zipit rejects absolute paths, traversal, backslashes, links, special entries, encrypted entries, Windows-reserved names and duplicate or case/Unicode-equivalent path conflicts. It checks declared uncompressed size against free disk space, uses exclusive file creation and reads every extracted entry through CRC validation. On a handled failure, it attempts to remove only the newly created extraction folder. The tool does not restore link targets, permissions or original timestamps. This is defensive extraction, not a malware scanner or a resource sandbox: only extract trusted archives, especially very large or highly compressed ones. Password-protected ZIPs are planned for v1.1.
+Before extraction, zipit rejects absolute paths, traversal, backslashes, links, special entries, unsupported encryption formats, Windows-reserved names and duplicate or case/Unicode-equivalent path conflicts. It checks declared uncompressed size against free disk space, uses exclusive file creation and reads every extracted entry through CRC validation. On a handled failure, it attempts to remove only the newly created extraction folder. The tool does not restore link targets, permissions or original timestamps. This is defensive extraction, not a malware scanner or a resource sandbox: only extract trusted archives, especially very large or highly compressed ones. For supported AES archives, the tool prompts for the passphrase and authenticates encrypted file data as well as checking applicable CRCs.
 
 ## Persistent settings and defaults
 
@@ -158,8 +183,9 @@ zipit settings reset
 | `reveal` | `false` | Reveal successful output (creation/extraction). |
 | `quiet` | `false` | Suppress normal progress and summary messages. |
 | `level` | `6` | DEFLATE compression level, 0-9. |
+| `encrypt` | `false` | Request AES password protection when creating archives; passwords are never saved. |
 
-Explicit command-line options override saved preferences, which override the built-in defaults. Use `--no-share`, `--no-date`, `--no-verify`, `--no-copy`, `--no-reveal`, or `--no-quiet` for a one-off override. Compression-only preferences do not affect inspection or extraction. `--contents`, `--exclude`, `--dry-run` and output paths are intentionally per-command. To archive a literal folder named `settings` or `explorer`, use `zipit ./settings` or `zipit ./explorer`.
+Explicit command-line options override saved preferences, which override the built-in defaults. Use `--no-share`, `--no-date`, `--no-verify`, `--no-copy`, `--no-reveal`, `--no-encrypt`, or `--no-quiet` for a one-off override. Compression-only preferences do not affect inspection or extraction. `--contents`, `--exclude`, `--dry-run`, `--confirm-large` and output paths are intentionally per-command. Large-scope confirmation cannot be disabled in persistent settings. To archive a literal folder named `settings` or `explorer`, use `zipit ./settings` or `zipit ./explorer`.
 
 Settings are stored per user as JSON: `%LOCALAPPDATA%\zipit\settings.json` on Windows, `~/Library/Application Support/zipit/settings.json` on macOS, or `$XDG_CONFIG_HOME/zipit/settings.json` (default `~/.config/zipit/settings.json`) on Linux. `ZIPIT_CONFIG` can point to a separate settings file. `settings unset KEY` restores one built-in default; `settings reset` restores all. Invalid settings cause operations to fail with a recovery hint rather than silently changing behavior.
 
@@ -172,7 +198,7 @@ zipit explorer install
 zipit explorer status
 ```
 
-In File Explorer, select one or more files/folders, right-click, then **Send to > zipit - ZIP selection**. On Windows 11, first choose **Show more options** when needed. A single selected item gets its usual archive name; a mixed selection is bundled into one `archive.zip` (with automatic collision numbering) beside the first selected item. Select one or more ZIP files and choose **Send to > zipit - Extract ZIPs** to extract each into its own new folder. Both actions respect saved defaults except quiet mode, which is disabled for the completion/error dialog. No administrator privileges or global file-association changes are required. The entries are per-user Send To shortcuts, not top-level context-menu verbs. The standard Windows command-line length limit applies to very large selections. Keep the installed Python environment and script available. Re-run `zipit explorer install` if the installation moves.
+In File Explorer, select one or more files/folders, right-click, then **Send to > zipit - ZIP selection**. On Windows 11, first choose **Show more options** when needed. A single selected item gets its usual archive name; a mixed selection is bundled into one `archive.zip` (with automatic collision numbering) beside the first selected item. Select one or more ZIP files and choose **Send to > zipit - Extract ZIPs** to extract each into its own new folder. All actions respect saved defaults except quiet mode, which is disabled for the completion/error dialog. ZIP actions require the same large-scope confirmation via a native Yes/No dialog (default No); drive/share roots without an explicit output must be handled in the CLI. Choose **Send to > zipit - ZIP selection (password protected)** to force AES creation with a hidden password dialog. Extracting encrypted ZIPs also prompts in a hidden dialog. Re-run `zipit explorer install` after upgrading. Python Tcl/Tk is required for the password dialogs. No administrator privileges or global file-association changes are required. The entries are per-user Send To shortcuts, not top-level context-menu verbs. The standard Windows command-line length limit applies to very large selections. Keep the installed Python environment and script available. Re-run `zipit explorer install` if the installation moves.
 
 Remove only the zipit-managed shortcuts with `zipit explorer uninstall`. The installer refuses to replace or remove unrelated shortcuts with matching names. Desktop behavior needs validation on a real Windows Explorer session; the command dispatch and shortcut registration script are covered by automated mock tests.
 
@@ -193,8 +219,8 @@ Some of these files may be legitimate deliverables. To keep any of them, omit `-
 
 - Terminal progress by completed entries (not bytes); a large single file may take time between updates. Redirected output receives the final summary rather than progress animation.
 - Success shows the absolute ZIP path, file and entry counts, exclusions, original and archive sizes, space saved (which may be negative), and elapsed time.
-- Standard DEFLATE compression (built-in level 6, configurable 0-9), ZIP64 support, explicit empty directories, and original relative structure. No encryption or incremental backups.
-- Existing output is never overwritten. Scans sources before opening the output exclusively. Rejects unsupported symbolic links, junctions and conflicting archive names; excluded subtrees are not traversed. Does not support filesystem roots. Do not modify source files during compression.
+- Standard DEFLATE compression (built-in level 6, configurable 0-9), ZIP64 support, explicit empty directories, and original relative structure. Optional AES-256 encryption; no incremental backups.
+- Existing output is never overwritten. Scans sources before opening the output exclusively. Rejects unsupported symbolic links, junctions and conflicting archive names; excluded subtrees are not traversed. Broad and large selections require explicit per-command approval. Windows drive/share roots require an explicit destination outside the selected roots; the POSIX filesystem root remains unsupported. Do not modify source files during compression.
 - Attempts to delete incomplete archives after handled errors or interruption. Exit codes: 0 success, 1 input/compression error, 2 invalid syntax. Verification failures also return 1. A failed clipboard or file-manager action does not invalidate the ZIP; the output path remains available. On headless systems, omit `--copy` and `--reveal`.
 
 ## Troubleshooting
@@ -204,6 +230,8 @@ Some of these files may be legitimate deliverables. To keep any of them, omit `-
 | Command not found | Check PATH, open a new terminal, or run the Python file directly. |
 | Python not found | Install Python 3.8+ and ensure `py -3` or `python`/`python3` works. |
 | No matching input | Check path, quoting, current directory and wildcard. |
+| Broad or large archive requires approval | Review the source and destination. Type `YES` in an interactive terminal or use `--confirm-large` for a deliberate unattended command. |
+| Drive/share root needs an explicit output | Specify `-o` outside the selected roots, or select a smaller directory. |
 | Output already exists | Choose another `-o` path or let automatic numbering work. |
 | Conflicting entry names | Archive the common parent or select distinct names. |
 | No files remain after exclusions | Preview and narrow your filters or omit the share preset. |
@@ -212,9 +240,41 @@ Some of these files may be legitimate deliverables. To keep any of them, omit `-
 | Clipboard copy fails | Copy the displayed path manually, or install a supported clipboard utility and use a desktop session. |
 | Verification fails | Check storage health and free space; stop changing the source files and retry. |
 
-## Roadmap: v1.1 password protection
+## Password protection (optional)
 
-See [ROADMAP.md](ROADMAP.md) for the planned AES-encrypted ZIP workflow and release acceptance criteria. v1.0 intentionally does not implement encryption.
+Install the reviewed backend in the same Python environment used by zipit. For pipx:
+
+```sh
+pipx inject ziptit pyzipper==0.4.0
+```
+
+For manual Windows installation from the repository:
+
+```powershell
+.\install.ps1 -Encryption
+zipit explorer install
+```
+
+For a manual Python installation on Linux/macOS, use the interpreter running zipit:
+
+```sh
+python3 -m pip install pyzipper==0.4.0
+```
+
+Use a virtual environment where the operating system manages the system Python installation. The backend is pinned to the reviewed version because [CVE-2026-44722](https://github.com/advisories/GHSA-crqm-m339-7m2p) affects earlier versions.
+
+```sh
+zipit --encrypt Project
+zipit --encrypt --share --date --copy
+zipit --check Project.zip
+zipit --extract Project.zip
+```
+
+New archives require a nonblank passphrase of at least 12 characters, entered twice via a hidden prompt. Use a long, unique passphrase and transmit it separately. `--encrypt` always performs read-back AES authentication, even with `--no-verify`; missing dependencies, cancellation, password mismatch, or verification failure abort creation. No weak or unencrypted fallback is allowed. No password CLI option or password setting exists. Passwords cannot be guaranteed to be erased from Python process memory.
+
+Creation uses WinZip AES-256 AE-2. **File names and ZIP metadata remain visible.** AES support does not establish whole-archive provenance or authenticate filenames. Existing supported AES archives can be listed without a password, inspected with `--dry-run`, or checked/extracted by prompting for a password (up to three initial attempts per archive). ZipCrypto and unsupported AES compression methods are rejected. Some native archive tools do not support AES ZIPs; use a compatible tool such as 7-Zip. Independent interoperability and native Windows dialog testing remain release gates. Extract only trusted archives into a controlled location; interruption or cleanup failure can leave partial files, and extracted data is plaintext.
+
+`zipit settings set encrypt true` enables an encryption prompt by default; `--no-encrypt` overrides this preference for one compression operation. Ordinary unencrypted ZIP operations continue to use the standard library. See [ROADMAP.md](ROADMAP.md) for the release criteria and status.
 
 ## Development
 
@@ -222,4 +282,4 @@ See [ROADMAP.md](ROADMAP.md) for the planned AES-encrypted ZIP workflow and rele
 python -m unittest discover -s tests -v
 ```
 
-The tests use only the Python standard library. GitHub Actions is configured for Linux, Windows and macOS, including Python 3.8 compatibility and installed CLI smoke tests. Clipboard, file-manager and Explorer shortcut dispatch are mock-tested; interactive desktop behavior requires native validation.
+The base suite uses only the Python standard library. The AES round-trip and tamper tests require the optional pinned backend; the interoperability test additionally needs 7-Zip. GitHub Actions includes ordinary and AES-enabled suites on Linux, Windows and macOS, with mandatory backend availability and a Linux 7-Zip interoperability check. Clipboard, file-manager and Explorer shortcut dispatch are mock-tested; interactive desktop behavior requires native validation.
