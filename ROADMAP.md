@@ -1,29 +1,41 @@
-# v1.1 roadmap — password-protected ZIPs
+# zipit roadmap
 
-Status: v1.1 release candidate committed on release/v1.1. Ordinary and policy tests pass; real AES and independent interoperability tests are pending because the sandbox cannot download the backend. GitHub Actions is not a release dependency. Run the documented local validator and record the results before promoting to the stable branch. Native Explorer desktop behavior remains unvalidated.
+## Product direction
 
-## User experience
+A safety-conscious ZIP companion for everyday packaging, sharing, inspection and extraction. Optimize the one-command workflow, predictable defaults and recoverability; do not compete with general-purpose archive managers. Preserve the dependency-free ordinary ZIP path and optional encryption backend.
 
-- `zipit --encrypt [paths ...]`: create an AES-encrypted ZIP. Prompt for a password twice with hidden input; never print it, store it in settings or place it in a command-line argument.
-- `zipit --extract encrypted.zip`: recognize supported encryption and prompt once per archive, with clear wrong-password and unsupported-format errors. Continue to support unencrypted ZIPs and multiple selected ZIPs. `--check` and `--verify` must authenticate encrypted entries as applicable.
-- Windows Explorer: add **ZIP selection (password protected)** via the existing Send To mechanism; use a secure password-entry dialog. Extraction of encrypted selections should prompt when required. Cancellation must not leave incomplete archives or folders.
-- Optional settings can choose an encryption preference or prompt policy only; never persist passwords. Noninteractive automation must use an explicitly designed protected input mechanism (for example, a password file descriptor), not plaintext argv, shell history or environment defaults.
+## Current baseline: v1.1.0
 
-## Large-scope protection (v1.1)
+Released on `main` at commit `61c564e9cb60195e05e8952f8e61a72ab6d866da`. Includes ZIP creation, listing/checking, non-overwriting batch extraction, saved settings, Windows Send To integration, optional AES-256 AE-2 encryption and broad/large compression confirmation. Windows 11 / Python 3.12.8 local release validation: 86 tests run, 85 passed, zero failed, one skip (symlinks unavailable); all nine real AES tests and independent 7-Zip interoperability passed with pyzipper 0.4.0. Native Explorer desktop behavior remains unverified. Linux/macOS local cross-platform validation is explicitly deferred; do not infer compatibility from Windows results or mock dispatch tests. No GitHub Actions requirement.
 
-Require per-invocation confirmation before scanning recognized broad sources (home/profile, system/application-data, drive/share and mounted roots), or when scanned included inputs reach 5 GiB or 50,000 entries. Terminal consent requires uppercase `YES`; Explorer defaults to No; noninteractive use fails closed unless `--confirm-large` was explicitly supplied. The override cannot be persisted. Windows root archiving requires an explicit destination outside the selected roots; POSIX `/` remains unsupported. Preserve no-overwrite, link-rejection and cleanup safeguards even after confirmation.
+## v1.2 — Reliability and refinement (planned)
 
-## Implementation strategy
+Freeze major capabilities. Address the following in priority order; defer optional refinements rather than weaken release safety.
 
-Use an audited implementation of WinZip AES (prefer AES-256) via an optional dependency/backend, after verifying maintenance status, license compatibility, Python version support and interoperability. Python's standard `zipfile` does not create encrypted ZIPs; do not invent cryptography or silently fall back to legacy ZipCrypto. Keep the existing standard-library path and zero third-party runtime dependencies for unencrypted use. Select the backend only after evaluating its supported format, authenticated-encryption behavior, password handling and platform packaging.
+### P1 — Required hardening
 
-ZIP AES does not normally encrypt filenames or other central-directory metadata. Explain this limitation at creation and in documentation; password protection is not a confidentiality guarantee for names, nor a substitute for strong passphrases and secure password delivery. Do not claim that Python can guarantee memory zeroization. Passwords must never be logged, echoed, placed in settings, embedded in filenames, or included in error messages.
+1. **Complete-before-publish outputs.** Write a uniquely named staging archive beside the final destination, close and verify it as required, then publish with a no-clobber operation. Preserve automatic numbering and explicit-output refusal under concurrent writers. Never use an unconditional replace that overwrites an existing final file. Fail safely where the filesystem cannot support the required publication semantics, including network shares; report residual staging files after interruptions. Stage extracted trees where feasible and publish only completed directories without replacing existing paths. Test abrupt termination, collisions, verification failures and cleanup.
+2. **Extraction scope and resource controls.** Preflight declared uncompressed size, entry count, destination space and suspicious expansion ratios for individual archives and combined batches. Require fresh approval for broad/large work, including headless failure and an explicit invocation-only override; distinguish consent thresholds from hard resource budgets. Enforce bounded streaming and actual output limits, not just metadata; do not weaken traversal, link, exclusive-write or AES authentication checks. Include cancel, truncated/malicious metadata and partial batch outcomes in tests.
+3. **Consistent path and entry policy.** Share portable filename validation between creation and extraction; detect case/Unicode-equivalent duplicates, reserved names, invalid components and file/directory conflicts before writing. An archive created by zipit should be accepted by its own extractor under the same policy. Preserve source identity checks and explicit errors; do not silently rename or omit content. Test Windows, Unicode and collision fixtures.
 
-## Acceptance criteria
+### P2 — Bounded everyday usability
 
-1. Round-trip encrypted files, empty directories, Unicode and large inputs using independent compatible tools on Windows, macOS and Linux. Verify interoperability with documented tools (such as 7-Zip); do not assume built-in OS extractors support AES ZIPs.
-2. Wrong password, corrupted ciphertext/authentication data, cancellation and missing backend produce actionable errors and no published partial output. No weak or plaintext fallback.
-3. Preserve v1.0 no-overwrite, path-validation, link-rejection, batch-extraction, manifest and cleanup safeguards. Authenticate encrypted entry data before reporting success; test malicious archive paths with encryption as well as ordinary ZIPs.
-4. Demonstrate that passwords are not present in process arguments, settings, logs or command history. Test prompt behavior in terminals and Explorer, including cancel and wrong-password retry.
-5. Test broad/large scope detection, cancellation before output or password entry, quiet and unattended behavior, explicit override, root destination constraints and Explorer dialog dispatch.
-6. Pass the full local release validator with the pinned AES backend and independent 7-Zip; repeat on each supported platform before claiming cross-platform validation. Perform native Windows desktop tests before calling the Explorer encryption flow validated. Preserve test evidence and document any platform-specific skips. Document the optional installation and backend dependency tradeoff.
+4. **Reusable exclusions (`--exclude-from FILE`).** Implement repeatable UTF-8 pattern files (accept UTF-8 BOM), one pattern per line, trim surrounding whitespace, ignore blank lines and lines beginning with `#`. Combine with existing repeatable `--exclude` and opt-in `--share` using the same case-sensitive custom glob matching against archive-relative paths and basenames. Treat missing, unreadable or invalidly encoded files as errors before output. Keep paths relative to the invocation's working directory unless absolute; support dry-run and excluded-directory pruning. No implicit ignore-file discovery, negation, secret scanning or new dependency. Use `--exclude` for literal leading `#` or edge whitespace. Test cumulative patterns, comments, BOM, bad inputs and preview/execution equivalence.
+5. **Windows file clipboard and desktop feedback.** Preserve `--copy` as path text; consider a distinct opt-in actual-file clipboard action. Add native progress/cancel feedback for long Explorer jobs, especially a single large file. Keep original inputs safe, cleanup deterministic and final status accurate; validate real desktop interactions. Avoid a full archive-manager GUI.
+6. **Diagnostics and discoverability.** Plan `zipit doctor` as a read-only check of executable/version, PATH shadowing, Python/AES backend, settings and Explorer registration; never print secrets or auto-repair. Improve help with common workflows before advanced flags. Reduce the 980-line module's coupling at natural boundaries only when tests protect behavior and both pipx and manual installation remain coherent; avoid a rewrite for its own sake.
+7. **Distribution hygiene.** Clarify `ziptit` repository/package versus `zipit` command. Maintain concise release notes and stable version tags; ask the owner to select an explicit license before describing the repository as open-source or inviting unrestricted redistribution. Do not pick a license unilaterally. Keep packaging reproducible and avoid adding a background service or hosted CI requirement.
+
+### Local release acceptance
+
+- Pass the existing regression suite plus new targeted tests, retaining all applicable Windows native drive and AES/7-Zip checks. Use `validate_release.py`; extend its checks for the new release. Record OS, Python, dependency versions, pass/fail/skip counts, commit and actual output. No unexpected skips or unresolved P1 defects.
+- Verify ordinary and encryption-capable pipx installation and update; test manual installation where maintained. Preserve v1.1 CLI behavior and saved settings unless a change is explicitly documented and approved. Exercise native Explorer interactions on Windows if its behavior changes; mock tests alone are insufficient for that claim.
+- Validate new archive/extraction publication and resource limits on supported Windows storage scenarios, including mapped/network storage where available. If a filesystem lacks required guarantees, document and safely reject that mode.
+- Local Linux/macOS cross-platform validation is deferred by owner decision and is not a v1.2 release blocker. Track it separately as evidence debt. Keep portable design and platform-specific mock tests; do not advertise native validation until actually performed. No GitHub Actions runs are required.
+
+## Agent integration
+
+Maintain the portable [zipit Agent Skill](skills/zipit/SKILL.md) against the released command contract. It must distinguish currently available commands from planned features, respect authorization and settings, never bypass large-scope approval or expose passwords, and report real output and exit status. Update the skill with each material CLI change; no automatic installs, secret storage or remote execution assumption.
+
+## Not planned
+
+Full archive GUI, extra archive formats, cloud synchronization, scheduled/incremental backup, AI classification, accounts, telemetry, persistent background polling or a custom cryptographic implementation. Consider any expansion only after evidence of a recurring unmet need and a clear maintenance budget.

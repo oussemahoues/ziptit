@@ -1,6 +1,6 @@
 # zipit
 
-A small ZIP companion for everyday packaging, inspection and extraction, with optional AES password protection. Run `zipit` inside a directory to archive it, or pass files and folders. Version 1.1.0 release candidate; encrypted end-to-end tests must pass before stable publication.
+A small ZIP companion for everyday packaging, inspection and extraction, with optional AES password protection. Run `zipit` inside a directory to archive it, or pass files and folders. Version 1.1.0. Windows local validation passed (85 passed, zero failed, one environmental skip), including real AES and independent 7-Zip interoperability. Native Explorer desktop validation remains outstanding; Linux/macOS local validation is deferred.
 
 ## Install
 
@@ -272,9 +272,15 @@ zipit --extract Project.zip
 
 New archives require a nonblank passphrase of at least 12 characters, entered twice via a hidden prompt. Use a long, unique passphrase and transmit it separately. `--encrypt` always performs read-back AES authentication, even with `--no-verify`; missing dependencies, cancellation, password mismatch, or verification failure abort creation. No weak or unencrypted fallback is allowed. No password CLI option or password setting exists. Passwords cannot be guaranteed to be erased from Python process memory.
 
-Creation uses WinZip AES-256 AE-2. **File names and ZIP metadata remain visible.** AES support does not establish whole-archive provenance or authenticate filenames. Existing supported AES archives can be listed without a password, inspected with `--dry-run`, or checked/extracted by prompting for a password (up to three initial attempts per archive). ZipCrypto and unsupported AES compression methods are rejected. Some native archive tools do not support AES ZIPs; use a compatible tool such as 7-Zip. Independent interoperability and native Windows dialog testing remain release gates. Extract only trusted archives into a controlled location; interruption or cleanup failure can leave partial files, and extracted data is plaintext.
+Creation uses WinZip AES-256 AE-2. **File names and ZIP metadata remain visible.** AES support does not establish whole-archive provenance or authenticate filenames. Existing supported AES archives can be listed without a password, inspected with `--dry-run`, or checked/extracted by prompting for a password (up to three initial attempts per archive). ZipCrypto and unsupported AES compression methods are rejected. Some native archive tools do not support AES ZIPs; use a compatible tool such as 7-Zip. Independent 7-Zip interoperability passed on Windows. Native Windows dialog testing remains outstanding; Linux/macOS local validation is deferred. Extract only trusted archives into a controlled location; interruption or cleanup failure can leave partial files, and extracted data is plaintext.
 
 `zipit settings set encrypt true` enables an encryption prompt by default; `--no-encrypt` overrides this preference for one compression operation. Ordinary unencrypted ZIP operations continue to use the standard library. See [ROADMAP.md](ROADMAP.md) for the release criteria and status.
+
+## Agent integration
+
+The portable [zipit Agent Skill](skills/zipit/SKILL.md) teaches shell-capable agents to use the released CLI without bypassing scope confirmation, encryption safeguards, saved preferences or verification. The complete skill directory includes [agent metadata](skills/zipit/agents/openai.yaml). Copy the `skills/zipit` directory to your agent host's configured skill directory or package that directory for skill import. Install zipit separately on the host containing the authorized files. The skill does not grant shell or filesystem access, register itself automatically, or provide remote access to your PC.
+
+See [ROADMAP.md](ROADMAP.md) for planned v1.2 hardening, reusable exclusion files and deferred validation. Planned commands are not part of v1.1.
 
 ## Development
 
@@ -287,7 +293,12 @@ The base suite uses only the Python standard library. The AES round-trip and tam
 On Windows, use an isolated virtual environment in the repository. Install [7-Zip](https://www.7-zip.org/) if necessary, and ensure its executable is on PATH (the default installation directory is shown below).
 
 ```powershell
-py -3 -m venv .venv
+if (Get-Command py -ErrorAction SilentlyContinue) {
+    py -3 -m venv .venv
+} else {
+    python -m venv .venv
+}
+if ($LASTEXITCODE -ne 0) { throw "Virtual environment creation failed." }
 $python = ".\.venv\Scripts\python.exe"
 & $python -m pip install ".[encryption]"
 if ($LASTEXITCODE -ne 0) { throw "AES backend installation failed." }
