@@ -1,6 +1,6 @@
 # zipit
 
-A small ZIP companion for everyday packaging, inspection and extraction, with optional AES password protection. Run `zipit` inside a directory to archive it, or pass files and folders. Version 1.3.0 development candidate, built on the committed v1.2 P1+P2 candidate. The integrated runtime at `6797720aaa84b2315adf5f82d2f3a3a383eb7ed1` passed the Windows local release validator (163 passed, zero failed or skipped) and owner-reported desktop, pipx, manual installation/AES and local NTFS backup/restore checks. The application is frozen; Windows acceptance is complete within that owner-approved scope. Additional network storage and native Linux/macOS remain unverified. The published stable baseline remains v1.1.0; independent portable Skill behavioral acceptance and final owner release approval are outstanding. ChatGPT is a development/evaluation environment, not a supported consumer host for this release. See [VALIDATION.md](VALIDATION.md) for evidence boundaries.
+A small ZIP companion for everyday packaging, inspection and extraction, with optional AES password protection. Run `zipit` inside a directory to archive it, or pass files and folders. Version 1.3.0 includes the v1.2 P1+P2 reliability and usability improvements. The integrated runtime at `6797720aaa84b2315adf5f82d2f3a3a383eb7ed1` passed the Windows local release validator (163 passed, zero failed or skipped) and owner-reported desktop, pipx, manual installation/AES and local NTFS backup/restore checks. The application is frozen; Windows acceptance is complete within that owner-approved scope. Additional network storage and native Linux/macOS remain unverified. The portable Skill passed all nine targeted independent Antigravity behavioral cases under explicit application. Technical acceptance is complete within the recorded scope; stable publication requires separate owner authorization, and the repository's refs/tags identify the published revision. ChatGPT is a development/evaluation environment, not a supported consumer host for this release. See [VALIDATION.md](VALIDATION.md) for evidence boundaries.
 
 ## Install
 
@@ -8,14 +8,14 @@ Requires Python 3.8 or later. Ordinary ZIP operations require no third-party run
 
 ### Recommended: pipx (Windows, Linux, macOS)
 
-With Python, Git and pipx installed (the remote `main` command installs the published version, not an unpublished candidate):
+With Python, Git and pipx installed (the Git URL installs the repository's current default branch; use a pinned release ref for reproducibility):
 
 ```sh
 pipx install git+https://github.com/oussemahoues/ziptit.git
 zipit --version
 ```
 
-For a local candidate checkout, use `pipx install --force ".[encryption]"` from the candidate directory, or omit `[encryption]` for ordinary ZIPs (`pipx install --force .`). If the command is not on PATH, run `pipx ensurepath` and open a new terminal. Update with `pipx upgrade ziptit`; on Windows run `zipit explorer uninstall` before `pipx uninstall ziptit` if you installed the Send To shortcuts.
+For a local checkout, use `pipx install --force ".[encryption]"` from the checkout directory, or omit `[encryption]` for ordinary ZIPs (`pipx install --force .`). If the command is not on PATH, run `pipx ensurepath` and open a new terminal. Update with `pipx upgrade ziptit`; on Windows run `zipit explorer uninstall` before `pipx uninstall ziptit` if you installed the Send To shortcuts.
 
 ### Windows: no pipx required
 
@@ -380,7 +380,7 @@ Creation uses WinZip AES-256 AE-2. **File names and ZIP metadata remain visible.
 
 ## Agent integration
 
-The portable [zipit Agent Skill](skills/zipit/SKILL.md) guides shell-capable agents in using the installed CLI. For this integration candidate, the Skill v2.0.1 sources are pinned to the reviewed revision `c33ebbc699ec94a42035449faade9a7987bc254d` and have passed static review and 21 explicitly guidance-applied ChatGPT sandbox checks. Accessible ChatGPT instruction body and references were verified for development; ChatGPT consumer import and activation are deferred by owner, with no activation or host compatibility claim. Independent explicitly applied portable agent behavior remains an acceptance gate. For distribution, export the single `zipit/` Skill directory with SKILL.md, agents/openai.yaml, references and a copy of the root LICENSE; keep `tests/trigger-eval.json` outside the upload archive. Install zipit separately on the host containing the authorized files. The skill does not grant shell/filesystem access, automatically register itself, or provide remote access to a PC. Check installed version and help before relying on candidate-only v1.2 or v1.3 behavior. See [ROADMAP.md](ROADMAP.md) for release gates and deferred validation.
+The portable [zipit Agent Skill](skills/zipit/SKILL.md) guides shell-capable agents in using the installed CLI. Skill v2.0.1 sources are pinned to the reviewed revision `c33ebbc699ec94a42035449faade9a7987bc254d` and have passed static review and 21 explicitly guidance-applied ChatGPT sandbox checks. Accessible ChatGPT instruction body and references were verified for development; ChatGPT consumer import and activation are deferred by owner, with no activation or host compatibility claim. Independent explicit-application testing in Antigravity CLI passed B01–B09, including real CLI execution and refusal decisions; one case was decision-only. This does not establish automatic registration or activation, or support for other agent hosts. For distribution, export the single `zipit/` Skill directory with SKILL.md, agents/openai.yaml, references and a copy of the root LICENSE; keep `tests/trigger-eval.json` outside the upload archive. Install zipit separately on the host containing the authorized files. The skill does not grant shell/filesystem access, automatically register itself, or provide remote access to a PC. Check installed version and help before relying on v1.2 or v1.3 capabilities. See [ROADMAP.md](ROADMAP.md) for release gates and deferred validation.
 
 ## Development
 

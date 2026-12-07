@@ -2,17 +2,17 @@
 
 Distribution/repository name: `ziptit`. Installed command: `zipit`.
 
-## 1.3.0 — development candidate (unreleased)
+## 1.3.0
 
 - Add repeatable `--exclude-from FILE`: UTF-8/BOM, trimmed lines, comments and blank lines, combined with inline patterns and optional share preset. Invalid pattern files stop before writing output.
 - Add explicit `backup SOURCE --to DIRECTORY [--previous SNAPSHOT]` and `restore SNAPSHOT -o NEW_DIRECTORY`, with canonical versioned manifests and SHA-256 content hashes. Support complete baselines, changed-file increments, deletion records, directory-only changes, branches and no-change runs.
 - Validate every predecessor, scope, transition, path and payload before creating an increment or publishing a restored tree. Preserve immutable previous archives, no-clobber staging, consent and hard chain budgets. No encrypted backup chains, automatic pruning, scheduler or cloud service. Saved encryption fails closed unless plaintext is explicitly authorized.
-- Include `zipit_backup.py` in wheel and manual installation; update CLI help, docs, agent skill and release gate. Windows automated acceptance of the repaired v1.3 runtime includes inherited v1.2 coverage; stable promotion remains outstanding.
+- Include `zipit_backup.py` in wheel and manual installation; update CLI help, docs, agent skill and release gate. Windows automated acceptance of the repaired v1.3 runtime includes inherited v1.2 coverage; stable publication requires separate owner approval.
 - Repair Windows regular-file identity comparisons to use consistent handle-based metadata while checking path binding; add seven regression cases. Native Windows revalidation passed: 163 tests, 162 passed, zero failures and one permitted symlink skip. Owner-reported desktop, pipx and F: storage acceptance passed.
 - Integrated runtime `6797720` passed strict Windows regression: 163/163, zero failures or skips. Installer, manual AES and native extraction confirmation passed; the owner accepted local NTFS scope and deferred additional network storage and native Linux/macOS. Frozen runtime and test code unchanged.
-- Skill v2.0.1: verified source, accessible registered instructions and 21/21 explicitly guidance-applied ChatGPT sandbox checks; independent portable agent behavior remains open; ChatGPT consumer import/activation deferred by owner. The licensed portable Skill archive preserves all six frozen runtime members and includes the MIT notice.
+- Skill v2.0.1: verified source, accessible registered instructions and 21/21 explicitly guidance-applied ChatGPT sandbox checks; independent explicit-application Antigravity behavioral evaluation passed 9/9 planned cases, including one decision-only transcript test; ChatGPT consumer import/activation deferred by owner. The licensed portable Skill archive preserves all six frozen runtime members and includes the MIT notice.
 - Supplemental owner-supplied Antigravity application report confirms 162/163 strict tests, one permitted skip, 20 E2E assertions and isolated packaging. It is not a Skill acceptance result. Offline wheel, source distribution, rebuilt wheel and portable Skill ZIP license notice checks passed against the MIT source.
-- Owner selected MIT (copyright 2026 Oussema HOUES) and authorized documentation/licensing preparation. Stable promotion and tagging remain blocked pending remaining Skill evidence and approval of the exact release commit. See VALIDATION.md.
+- Owner selected MIT (copyright 2026 Oussema HOUES) and authorized documentation/licensing preparation. All applicable technical gates passed within the owner-approved scope. Stable promotion and tagging require explicit approval of the exact release commit. See VALIDATION.md.
 
 ## 1.2.0 — unreleased P1+P2 candidate
 
