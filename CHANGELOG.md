@@ -2,13 +2,14 @@
 
 Distribution/repository name: `ziptit`. Installed command: `zipit`.
 
-## 1.4.0 — development candidate
+## 1.4.0
 
-- Implement Standard and Studio Skill source and archive validation, dry-run inventory and verified `.skill`/ZIP packaging.
-- Bound YAML parsing and recognized Markdown resource references; enforce path, inventory, hash, output and source-mutation checks. No host import, code execution or automatic dependency installation.
-- Add optional pinned `skill` extra, installer switch, diagnostics and distribution manifest. Preserve dependency-free ordinary ZIP operations.
-- Add 65 regression tests; development suite: 228 total, 215 passed, zero failed, 13 explicitly scoped skips. See [v1.4 validation](docs/v1.4-validation.md).
-- Portable Skill v2.1.0 adds the Standard/Studio packaging contract, version/backend gating, plaintext policy and output/digest acceptance rules. Preserve all seven v2.0.1 fixture blobs under tests/fixtures and add ten expected trigger labels and two application regression tests. Current development regression: 230 total, 217 passed, zero failures, 13 scoped skips; new Skill checks 66/67 passed, one native Windows skip. The subsequent native campaign passed fresh isolated installations (4/4), native junction refusal and independent v2.1.0 behavior (8/8); strict Windows gate failed one backslash-path fixture. Reproduced Windows separator normalization in fixture generation, not a production-reader defect. Construct the literal malformed ZIP header names explicitly and test both reader branches. Development regression now 231 total, 218 passed, zero failures, 13 scoped skips. The corrected native strict retest passed on Windows: 231 tests, 229 passed, zero failures, two permitted symlink skips; exit 0. The isolated manual installer remains blocked. Secondary host profiles are deferred. Stable v1.3.0 is unchanged.
+- Add Standard and Studio Agent Skill source/archive validation, dry-run member inventory and verified `.skill`/ZIP packaging.
+- Bound YAML parsing and recognized Markdown resource references; enforce portable names, source identity, SHA-256 content checks, bounded archive reads and no-overwrite publication. No host import, execution of Skill content or automatic dependency installation.
+- Add optional pinned `skill` extra (PyYAML 6.0.3), diagnostics and installer switch. Ordinary ZIP operations remain dependency-free.
+- Add portable Agent Skill v2.1.0 with version/backend gating, profile selection, plaintext policy, preview reconciliation and truthful output/digest acceptance. Preserve the seven historical v2.0.1 fixture blobs and 28 trigger cases; add ten expected trigger labels, not an activation claim.
+- Add 68 regression tests, including a literal malformed-backslash ZIP header fixture that does not depend on Windows writer normalization. Strict Windows gate passed: 231 tests, 229 passed, zero failures, two permitted symlink skips, exit 0. Native junction refusal, four fresh isolated pip installations and eight independent explicit-application Skill cases passed. Final private wheel, source distribution, rebuilt wheel and portable Skill ZIP passed content and MIT notice verification.
+- Accepted scope: Windows local NTFS and validated pip installation combinations. The owner explicitly deferred native manual installer/launcher acceptance; the files remain available but unvalidated for this revision. Native Linux/macOS, additional network storage, secondary host profiles and ChatGPT consumer activation remain deferred. See [v1.4 acceptance record](docs/v1.4-validation.md).
 
 ## 1.3.0
 

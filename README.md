@@ -1,31 +1,45 @@
 # zipit
 
-A small ZIP companion for everyday packaging, inspection and extraction, with optional AES password protection. This development branch introduces v1.4 Agent Skill validation and verified packaging for the Standard and Studio profiles. Stable v1.3.0 remains unchanged. Development checks, strict Windows regression (231 tests, 229 passed, two permitted symlink skips), four isolated pip installation combinations and eight independent portable Skill cases passed within the scope recorded in [v1.4 validation](docs/v1.4-validation.md). The revised manual Windows installer remains unvalidated; resolution of that gate and owner authorization are required before promotion. See [implementation contract](docs/v1.4-spec.md). ChatGPT is a development/evaluation environment, not a supported consumer host.
+A small ZIP companion for everyday packaging, inspection and extraction, with optional AES password protection. Version 1.4.0 adds Agent Skill validation and verified packaging for the Standard and Studio profiles. Accepted release scope: Windows local NTFS and isolated pip installation (base, Skill, encryption and combined extras). Strict Windows regression passed (231 tests, 229 passed, two permitted symlink skips), as did eight independent portable Skill cases. Native manual Windows installation, native Linux/macOS, additional network storage and host-specific packaging profiles are outside the accepted scope. See [validation record](docs/v1.4-validation.md) and [implementation contract](docs/v1.4-spec.md). ChatGPT is a development/evaluation environment, not a supported consumer host.
 
 ## Install
 
 Requires Python 3.8 or later. Ordinary ZIP operations require no third-party runtime packages or external ZIP programs. AES encryption is optional and requires the reviewed `pyzipper==0.4.0` backend. Skill validation and packaging require the separate optional extra `skill` (`PyYAML==6.0.3`). Ordinary ZIP operations do not require either extra.
 
-### Recommended: pipx (Windows, Linux, macOS)
+### Validated installation: pip in a Windows virtual environment
 
-With Python, Git and pipx installed (the Git URL installs the repository's current default branch; use a pinned release ref for reproducibility):
+From the reviewed source checkout or extracted source distribution, choose one installation in a fresh isolated environment. The four pip combinations (base, encryption only, Skill only, both extras) passed the Windows installation campaign.
+
+```powershell
+py -3 -m venv .venv
+& .\.venv\Scripts\python.exe -m pip install ".[encryption,skill]"
+& .\.venv\Scripts\zipit.exe --version
+```
+
+For the dependency-free base replace the install argument with `.`; for one optional backend use `.[encryption]` or `.[skill]`. Use the trusted interpreter and launcher from that environment. Do not replace an existing environment or global installation unintentionally.
+
+### Alternative: pipx (separate host acceptance)
+
+With Python, Git and pipx installed, the following convenience route uses the repository's current default branch. Pin a reviewed release ref for reproducibility. The v1.4 fresh-install evidence covers pip virtual environments; this pipx route is not separately accepted for v1.4.
 
 ```sh
 pipx install git+https://github.com/oussemahoues/ziptit.git
 zipit --version
 ```
 
-For a local checkout, use an isolated environment when testing a development candidate. The optional extras are `.[encryption]`, `.[skill]`, or `.[encryption,skill]`; plain `.` installs the dependency-free base. Only use `pipx install --force` to replace an existing installation intentionally. If the command is not on PATH, run `pipx ensurepath` and open a new terminal. Update with `pipx upgrade ziptit`; on Windows run `zipit explorer uninstall` before `pipx uninstall ziptit` if you installed the Send To shortcuts.
+For a local checkout, use an isolated environment. The optional extras are `.[encryption]`, `.[skill]`, or `.[encryption,skill]`; plain `.` installs the dependency-free base. Only use `pipx install --force` to replace an existing installation intentionally. If the command is not on PATH, run `pipx ensurepath` and open a new terminal. Update with `pipx upgrade ziptit`; on Windows run `zipit explorer uninstall` before `pipx uninstall ziptit` if you installed the Send To shortcuts.
 
-### Windows: no pipx required
+### Windows: manual installer (acceptance deferred)
 
-Clone the repository or download and extract its ZIP. In PowerShell inside the extracted directory:
+The revised `install.ps1` and `zipit.cmd` are retained but were not executed in an isolated native Windows profile. This route is explicitly outside the accepted v1.4 scope; use the validated pip route above. The following manual instructions describe the retained implementation and are not an acceptance claim. They can modify the live user PATH and installation. Use only with separate authorization and a suitable test environment.
+
+From the reviewed source directory in PowerShell:
 
 ```powershell
 .\install.ps1
 ```
 
-The installer copies `zipit.py`, `zipit_desktop.py`, `zipit_backup.py`, `zipit_skill.py` and `zipit.cmd` into `$HOME\bin`, together with `zipit-LICENSE.txt` and adds that directory to your user PATH without requiring administrator privileges. It updates a prior manual installation in that location. Use `-Skill` for the pinned Skill backend, `-Encryption` for AES, or both switches together. Native execution of the revised installer is blocked by lack of an isolated Windows profile/host. The pip installation path has separate passing evidence. Do not interpret that evidence as acceptance of this installer. If PowerShell blocks the script, inspect it first and use the manual commands below rather than weakening system-wide execution policy. Choose one installation method to avoid duplicate commands.
+The installer copies `zipit.py`, `zipit_desktop.py`, `zipit_backup.py`, `zipit_skill.py` and `zipit.cmd` into `$HOME\bin`, together with `zipit-LICENSE.txt` and adds that directory to your user PATH without requiring administrator privileges. It updates a prior manual installation in that location. Use `-Skill` for the pinned Skill backend, `-Encryption` for AES, or both switches together. Native acceptance is deferred by the owner because an isolated Windows profile/host was unavailable. The pip installation evidence does not establish manual installer or launcher acceptance. If PowerShell blocks the script, inspect it first and use the manual commands below rather than weakening system-wide execution policy. Choose one installation method to avoid duplicate commands.
 
 ```powershell
 $bin = Join-Path $HOME 'bin'
@@ -42,7 +56,7 @@ zipit --help
 
 The launcher uses `py -3` if available, otherwise `python`. To uninstall, first run `zipit explorer uninstall` if you installed the Send To shortcuts, then remove `$HOME\bin\zipit.py`, `$HOME\bin\zipit_desktop.py`, `$HOME\bin\zipit_backup.py`, `$HOME\bin\zipit_skill.py`, `$HOME\bin\zipit.cmd` and `$HOME\bin\zipit-LICENSE.txt`; keep the PATH entry if it contains other tools.
 
-### Linux/macOS: manual installation
+### Linux/macOS: manual installation (native acceptance deferred)
 
 ```sh
 mkdir -p "$HOME/.local/bin"
@@ -320,7 +334,7 @@ Use `zipit restore SNAPSHOT -o NEW_DIRECTORY`, not ordinary `--extract`: the ord
 - Existing output is never overwritten. Scans sources before staging, checks source file identity before/after reading, validates portable paths and publishes with no-clobber semantics. Rejects unsupported symbolic links, junctions and conflicting archive names; excluded subtrees are not traversed. Broad and large selections require explicit per-command approval. Windows drive/share roots require an explicit destination outside the selected roots; the POSIX filesystem root remains unsupported. Do not modify source files during compression; identity checks are not a concurrent filesystem snapshot.
 - Attempts to delete its own incomplete staging paths after handled errors or interruption; reports residual stages on subsequent writes. Exit codes: 0 success, 1 input/compression error, 2 invalid syntax. Verification failures also return 1. A failed clipboard or file-manager action does not invalidate the ZIP; the output path remains available. On headless systems, omit `--copy`, `--copy-file` and `--reveal`.
 
-## Agent Skill packaging (v1.4 development candidate)
+## Agent Skill packaging (v1.4+)
 
 Install the optional `skill` extra in the test environment. The Standard and Studio profiles use the same bounded YAML, resource-reference and archive integrity checks.
 
@@ -370,11 +384,10 @@ Install the reviewed backend in the same Python environment used by zipit. For p
 pipx inject ziptit pyzipper==0.4.0
 ```
 
-For manual Windows installation from the repository:
+For the retained, unvalidated manual Windows installer, the optional AES switch is:
 
 ```powershell
 .\install.ps1 -Encryption
-zipit explorer install
 ```
 
 For a manual Python installation on Linux/macOS, use the interpreter running zipit:
@@ -394,13 +407,13 @@ zipit --extract Project.zip
 
 New archives require a nonblank passphrase of at least 12 characters, entered twice via a hidden prompt. Use a long, unique passphrase and transmit it separately. `--encrypt` always performs read-back AES authentication, even with `--no-verify`; missing dependencies, cancellation, password mismatch, or verification failure abort creation. No weak or unencrypted fallback is allowed. No password CLI option or password setting exists. Passwords cannot be guaranteed to be erased from Python process memory.
 
-Creation uses WinZip AES-256 AE-2. **File names and ZIP metadata remain visible.** AES support does not establish whole-archive provenance or authenticate filenames. Existing supported AES archives can be listed without a password, inspected with `--dry-run`, or checked/extracted by prompting for a password (up to three initial attempts per archive). ZipCrypto and unsupported AES compression methods are rejected. Some native archive tools do not support AES ZIPs; use a compatible tool such as 7-Zip. The repaired v1.3 Windows release validator passed real AES and independent 7-Zip checks, including inherited v1.2 coverage. Owner-reported desktop password masking, short-password refusal, encryption and extraction passed. Extract only trusted archives into a controlled location; interruption or cleanup failure can leave plaintext files in a staging directory.
+Creation uses WinZip AES-256 AE-2. **File names and ZIP metadata remain visible.** AES support does not establish whole-archive provenance or authenticate filenames. Existing supported AES archives can be listed without a password, inspected with `--dry-run`, or checked/extracted by prompting for a password (up to three initial attempts per archive). ZipCrypto and unsupported AES compression methods are rejected. Some native archive tools do not support AES ZIPs; use a compatible tool such as 7-Zip. The strict Windows v1.4 validator passed with the reviewed AES backend and independent 7-Zip. The earlier v1.3 owner-reported desktop password masking, short-password refusal, encryption and extraction results remain historical evidence, not fresh v1.4 manual-installer or desktop acceptance. Extract only trusted archives into a controlled location; interruption or cleanup failure can leave plaintext files in a staging directory.
 
 `zipit settings set encrypt true` enables an encryption prompt by default; `--no-encrypt` overrides this preference for one compression operation. Ordinary unencrypted ZIP operations continue to use the standard library. See [ROADMAP.md](ROADMAP.md) for the release criteria and status.
 
 ## Agent integration
 
-The portable [zipit Agent Skill v2.1.0](skills/zipit/SKILL.md) guides shell-capable agents in using the installed CLI, including the v1.4 Standard/Studio namespace. It preserves version-aware capability negotiation, authorization, confidentiality and truthful result framing. It adds the MIT notice and a dedicated Skill packaging reference. Export it with `zipit skill pack ./skills/zipit --profile studio --format zip`; select a fresh destination outside the source, confirm plaintext intent and inspect the preview first. The development trigger fixture is excluded by Studio. The historical v2.0.1 source is preserved byte-for-byte in [tests/fixtures/zipit-v2.0.1/zipit](tests/fixtures/zipit-v2.0.1/zipit) and the original review commit. Earlier independent Antigravity evidence applies to v2.0.1 only. The v2.1.0 candidate passed structural checks, self-packaging, targeted development CLI checks and all eight independent explicit-application cases in the supplied Antigravity Windows report. These cases include actual operations and observed refusal/plan-change decisions; automatic activation is not established. The Skill does not grant shell/filesystem access, install itself, or prove host import or activation. ChatGPT consumer integration and host-specific packaging profiles remain deferred. See [v1.4 validation](docs/v1.4-validation.md).
+The portable [zipit Agent Skill v2.1.0](skills/zipit/SKILL.md) guides shell-capable agents in using the installed CLI, including the v1.4 Standard/Studio namespace. It preserves version-aware capability negotiation, authorization, confidentiality and truthful result framing. It adds the MIT notice and a dedicated Skill packaging reference. Export it with `zipit skill pack ./skills/zipit --profile studio --format zip`; select a fresh destination outside the source, confirm plaintext intent and inspect the preview first. The development trigger fixture is excluded by Studio. The historical v2.0.1 source is preserved byte-for-byte in [tests/fixtures/zipit-v2.0.1/zipit](tests/fixtures/zipit-v2.0.1/zipit) and the original review commit. Earlier independent Antigravity evidence applies to v2.0.1 only. Version 2.1.0 passed structural checks, self-packaging, targeted development CLI checks and all eight independent explicit-application cases in the supplied Antigravity Windows report. These cases include actual operations and observed refusal/plan-change decisions; automatic activation is not established. The Skill does not grant shell/filesystem access, install itself, or prove host import or activation. ChatGPT consumer integration and host-specific packaging profiles remain deferred. See [v1.4 validation](docs/v1.4-validation.md).
 
 ## Development
 
@@ -408,7 +421,7 @@ The portable [zipit Agent Skill v2.1.0](skills/zipit/SKILL.md) guides shell-capa
 python -m unittest discover -s tests -v
 ```
 
-Ordinary ZIP operations use only the Python standard library. The full regression suite requires the pinned AES and Skill backends; interoperability additionally needs 7-Zip. No GitHub Actions dependency. The strict release validator requires both backends and 7-Zip, runs at least 231 tests, and rejects unexpected skips. The corrected v1.4 strict Windows suite passed with two permitted symlink-privilege skips; manual installer acceptance remains separate. On Windows:
+Ordinary ZIP operations use only the Python standard library. The full regression suite requires the pinned AES and Skill backends; interoperability additionally needs 7-Zip. No GitHub Actions dependency. The strict release validator requires both backends and 7-Zip, runs at least 231 tests, and rejects unexpected skips. The corrected v1.4 strict Windows suite passed with two permitted symlink-privilege skips; manual installer acceptance is explicitly deferred. On Windows:
 
 ```powershell
 if (Get-Command py -ErrorAction SilentlyContinue) {
@@ -419,14 +432,14 @@ if (Get-Command py -ErrorAction SilentlyContinue) {
 if ($LASTEXITCODE -ne 0) { throw "Virtual environment creation failed." }
 $python = ".\.venv\Scripts\python.exe"
 & $python -m pip install ".[encryption,skill]"
-if ($LASTEXITCODE -ne 0) { throw "AES backend installation failed." }
+if ($LASTEXITCODE -ne 0) { throw "Optional backend installation failed." }
 $env:Path = "$env:ProgramFiles\7-Zip;$env:Path"
 & $python validate_release.py
 if ($LASTEXITCODE -ne 0) { throw "Release validation failed." }
 ```
 
-On other platforms install 7-Zip on PATH and use a Python virtual environment with `pip install ".[encryption,skill]"`; then run `python validate_release.py`. Record OS/Python/backend versions, exact candidate, and full test results. Windows is the immediate acceptance platform; Linux/macOS native validation is deferred. The bounded reader uses CPython zipfile internals and the exact reviewed AES backend; validate on each Python/platform combination before claiming support. Native Explorer selection, progress/cancellation, extraction confirmation, password and completion dialogs and actual ZIP clipboard paste have owner-reported Windows acceptance separate from automated regression. Mapped/network storage remains outside the accepted scope. Tests use small fixtures and lowered resource thresholds rather than creating huge archives.
+On other platforms install 7-Zip on PATH and use a Python virtual environment with `pip install ".[encryption,skill]"`; then run `python validate_release.py`. Record OS/Python/backend versions, exact candidate, and full test results. Windows is the immediate acceptance platform; Linux/macOS native validation is deferred. The bounded reader uses CPython zipfile internals and the exact reviewed AES backend; validate on each Python/platform combination before claiming support. Native Explorer selection, progress/cancellation, extraction confirmation, password and completion dialogs and actual ZIP clipboard paste have historical v1.3 owner-reported Windows acceptance separate from automated regression. Fresh native desktop and manual installer execution are not established by v1.4 pip acceptance. Mapped/network storage remains outside the accepted scope. Tests use small fixtures and lowered resource thresholds rather than creating huge archives.
 
 ## License
 
-The original application, Agent Skill and associated repository documentation are licensed under the [MIT License](LICENSE), copyright (c) 2026 Oussema HOUES. Include the copyright and license notice in distributed copies. The inspected wheel, Python source distribution and portable Skill archive contain the exact MIT notice (see VALIDATION.md); include it in separately distributed manual-copy bundles as well. Optional third-party dependencies retain their respective licenses.
+The original application, Agent Skill and associated repository documentation are licensed under the [MIT License](LICENSE), copyright (c) 2026 Oussema HOUES. Include the copyright and license notice in distributed copies. The inspected wheel, Python source distribution and portable Skill archive contain the exact MIT notice (see [v1.4 validation](docs/v1.4-validation.md)); include it in separately distributed manual-copy bundles as well. Optional third-party dependencies retain their respective licenses.

@@ -14,14 +14,14 @@ Released on `main` at commit `61c564e9cb60195e05e8952f8e61a72ab6d866da`. Include
 | --- | --- | --- |
 | v1.1.0 | Previous stable baseline | Existing Windows local release gate passed; desktop and deferred platform gaps remain documented. |
 | v1.2.0 | Historical candidate on `release/v1.2` | Inherited P1/P2 coverage passed on repaired v1.3; standalone v1.2 not separately approved. |
-| v1.3.0 | Published stable | Integrated Windows regression 163/163, owner-accepted local NTFS field scope, portable Skill behavior and inspected distribution notice checks complete. |
+| v1.3.0 | Published previous release | Integrated Windows regression 163/163, owner-accepted local NTFS field scope, portable Skill behavior and inspected distribution notice checks complete. |
 | Agent Skill v2.0.1 | Behavior accepted within tested explicit-application scope | Static review, 21 development sandbox checks and 9/9 independent Antigravity cases passed. ChatGPT consumer import and activation deferred by owner. Skill version is independent of CLI version. |
-| v1.4.0 | Development candidate | Standard and Studio implemented; strict Windows gate passed (231 total, 229 passed, two permitted skips). Fresh isolated pip installs and portable Skill behavior passed; manual installer scope and promotion pending. |
-| Agent Skill v2.1.0 | Development candidate | Updated v1.4 guidance, licensed self-export, 8/8 development cases and 8/8 independent explicit-application cases on unchanged source. Historical v2.0.1 fixture preserved. |
+| v1.4.0 | Technically accepted within owner-approved scope | Standard and Studio; strict Windows gate passed (231 total, 229 passed, two permitted skips), four pip installation combinations, independent Skill behavior and final distribution checks passed. Native manual installer acceptance deferred; publication requires separate approval. |
+| Agent Skill v2.1.0 | Behavior accepted within tested explicit-application scope | Updated v1.4 guidance, licensed self-export, 8/8 development cases and 8/8 independent explicit-application cases on unchanged source. Historical v2.0.1 fixture preserved. |
 | v1.5.0 | Planned | Backup lifecycle inspection and consolidation. |
 | v1.6.0 | Planned | Encrypted incremental backup and restore. |
 
-Stable v1.3.0 is published and remains protected. Develop v1.4 on its release branch, verify the exact candidate and actual distribution artifacts, complete native Windows acceptance, and obtain owner authorization before promotion/tag. Additional network storage and native Linux/macOS remain deferred. No hosted CI dependency.
+The owner accepted v1.4 Windows local NTFS and validated isolated pip installation scope, and explicitly deferred native manual installer acceptance. All applicable technical gates are complete. Preserve the verified distribution artifacts and obtain approval of the exact release commit before promotion/tag. Git refs and releases establish publication state; keep the previous stable v1.3.0 tag and historical branches unchanged. Additional network storage and native Linux/macOS remain deferred. No hosted CI dependency.
 
 ## v1.2 — Reliability and refinement (candidate)
 
@@ -63,11 +63,11 @@ Implemented on `release/v1.3` at `56acc6620dc615df20fae3d048fbdcb9a6f46923`, bas
 - Test baseline creation, no-change runs, added/modified/renamed/deleted files, exclusion changes, interrupted backup, collisions, invalid chains and complete restore to a new directory. Compare restored paths and content hashes with the intended snapshot; test permission/space failures and actual Windows storage behavior. Keep source data and existing snapshots unchanged.
 - Inherit v1.2 safety gates and Windows local validation policy; Linux/macOS validation remains deferred. Document backup and recovery limitations and keep the Agent Skill version-gated so candidate commands are never represented as stable.
 
-## v1.4 — Agent Skill packaging (development candidate)
+## v1.4 — Agent Skill packaging
 
-Development branch: `release/v1.4`, based on the stable v1.3.0 tag. See the [v1.4 implementation contract](docs/v1.4-spec.md) for the precise command, safety, profile and acceptance rules. Standard and Studio are implemented and development-tested. Secondary host profiles are deferred pending surface-specific verification. See [development evidence](docs/v1.4-validation.md).
+Development branch: `release/v1.4`, based on the stable v1.3.0 tag. See the [v1.4 implementation contract](docs/v1.4-spec.md) for the precise command, safety, profile and acceptance rules. Standard and Studio are implemented and accepted within the recorded Windows local NTFS and pip scope. Secondary host profiles are deferred pending surface-specific verification. See [acceptance evidence](docs/v1.4-validation.md).
 
-Provide a controlled packaging utility, not a Skill authoring, installation or behavioral-evaluation engine. Start after v1.3 release acceptance. The format is ordinary ZIP with a `.skill` or `.zip` extension; `.skill` is a convenience artifact, not a universal host import format.
+Provide a controlled packaging utility, not a Skill authoring, installation or behavioral-evaluation engine. The format is ordinary ZIP with a `.skill` or `.zip` extension; `.skill` is a convenience artifact, not a universal host import format.
 
 ### Command contract
 
@@ -78,10 +78,10 @@ Provide a controlled packaging utility, not a Skill authoring, installation or b
 | `zipit skill check ./my-skill` | Read-only source validation. |
 | `zipit skill check my-skill.skill` | Read-only structural and integrity validation of a Skill archive (also accept .zip). |
 | `zipit skill pack . --dry-run` | Preview the validation results, exact member inventory, omissions and destination; no output. |
-| `zipit skill pack . --format zip --profile chatgpt` | Produce a single-Skill upload ZIP named skill.zip by default. |
+| `zipit skill pack . --format zip` | Produce a verified single-Skill ZIP (NAME.zip). |
 | `zipit skill pack . --profile studio` | Apply Skill Studio distribution rules and report development-only exclusions. |
 
-Standard and Studio commands are implemented on the v1.4 branch; they are not available in v1.3. Host-specific profiles remain unimplemented. Default profile is `standard`; default output is a fresh sibling archive outside the selected source, using the validated Skill name (ChatGPT ZIP profile: `skill.zip`). Support explicit `-o`, no overwrite and a clear collision error. Keep `skill` an explicit command namespace; document disambiguation for literal input paths named skill. Preserve ordinary ZIP behavior and dependency-free installation.
+Standard and Studio commands are implemented in v1.4; they are not available in v1.3. Host-specific profiles remain unimplemented. Default profile is `standard`; default output is a fresh sibling archive outside the selected source, using the validated Skill name. Support explicit `-o`, no overwrite and a clear collision error. Keep `skill` an explicit command namespace; document disambiguation for literal input paths named skill. Preserve ordinary ZIP behavior and dependency-free installation.
 
 ### Validation profiles and distribution rules
 
@@ -138,4 +138,4 @@ Previous accepted Skill revision: [Agent Skill v2.0.1](https://github.com/oussem
 
 Full archive GUI, additional compression/archive formats beyond ZIP-compatible Skill packaging, cloud synchronization, scheduled or unattended backup, automatic snapshot deletion/pruning, AI classification, accounts, telemetry, persistent background polling, a custom cryptographic implementation, Skill authoring/evaluation engines or automatic Skill installation. Consider any expansion only after evidence of a recurring unmet need and a clear maintenance budget.
 
-The v1.4 branch now contains Agent Skill v2.1.0 with a dedicated Skill packaging contract. Its v2.0.1 regression fixture is copied without modification into tests/fixtures/zipit-v2.0.1/zipit and remains pinned to the review revision. The new Skill's 38 trigger fixtures are expected labels, not independent activation results. Static structure, actual verified self-packaging, eight development guidance-applied checks and eight independent explicit-application cases passed within the reported scope. The unchanged Skill retains that evidence across the test-fixture repair. The corrected native strict gate passed; native manual installer acceptance remains separate and blocked. Do not repeat ChatGPT consumer activation testing.
+The v1.4 branch now contains Agent Skill v2.1.0 with a dedicated Skill packaging contract. Its v2.0.1 regression fixture is copied without modification into tests/fixtures/zipit-v2.0.1/zipit and remains pinned to the review revision. The new Skill's 38 trigger fixtures are expected labels, not independent activation results. Static structure, actual verified self-packaging, eight development guidance-applied checks and eight independent explicit-application cases passed within the reported scope. The unchanged Skill retains that evidence across the test-fixture repair. The corrected native strict gate passed. Native manual installer acceptance is explicitly deferred by the owner, not passed. Do not repeat ChatGPT consumer activation testing.

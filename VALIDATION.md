@@ -1,5 +1,7 @@
 # v1.3.0 release acceptance record
 
+For v1.4.0 scope and current acceptance evidence, see [v1.4 release acceptance record](docs/v1.4-validation.md). This file preserves the historical v1.3.0 acceptance record.
+
 ## Baseline and release status
 
 Built on the v1.2 P1+P2 candidate committed at `98a204ef938cc326a75dd60f4eb7b21c68050655` on `release/v1.2`; the original candidate ZIP's core module matches its committed Git blob. The previous stable baseline is v1.1.0. The original v1.3 candidate failed its Windows release gate. The repaired candidate at `433092e624bf08a5b8755d742d396248e9599840` subsequently passed the strict Windows automated gate, and the owner reported successful desktop and installation/storage field checks. These results apply to the repaired v1.3 runtime, including its inherited v1.2 implementation, not to the older standalone v1.2 commit. The integration candidate at `6797720aaa84b2315adf5f82d2f3a3a383eb7ed1` subsequently passed the full Windows regression and the remaining authorized local field checks. The owner accepted the tested local NTFS release scope, selected MIT and authorized documentation/licensing preparation only. At the technical acceptance cutoff, all applicable technical gates below are complete; stable promotion remains subject to separate owner authorization of the exact commit. Git refs record the publication state. No hosted CI is required.
