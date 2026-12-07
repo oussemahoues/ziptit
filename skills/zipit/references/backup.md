@@ -1,4 +1,4 @@
-# Incremental backup and restore — zipit 1.3.0 contract
+# Incremental backup and restore — zipit 1.3.0 / 1.4.0 contract
 
 Use only on the bound trusted launcher after actual `zipit --version`, top-level help and subcommand help establish support. These operations are not ordinary ZIP creation/extraction. Snapshot ZIPs carry a schema-1 manifest and selected changed file data; each manifest defines the complete logical tree and the preceding snapshot identity. The CLI owns hashing, validation and publication.
 

@@ -8,7 +8,7 @@ Distribution/repository name: `ziptit`. Installed command: `zipit`.
 - Bound YAML parsing and recognized Markdown resource references; enforce path, inventory, hash, output and source-mutation checks. No host import, code execution or automatic dependency installation.
 - Add optional pinned `skill` extra, installer switch, diagnostics and distribution manifest. Preserve dependency-free ordinary ZIP operations.
 - Add 65 regression tests; development suite: 228 total, 215 passed, zero failed, 13 explicitly scoped skips. See [v1.4 validation](docs/v1.4-validation.md).
-- Native Windows validation, fresh combined-extra installation and portable Skill instruction update remain outstanding. Secondary host profiles are deferred. Stable v1.3.0 is unchanged.
+- Portable Skill v2.1.0 adds the Standard/Studio packaging contract, version/backend gating, plaintext policy and output/digest acceptance rules. Preserve all seven v2.0.1 fixture blobs under tests/fixtures and add ten expected trigger labels and two application regression tests. Current development regression: 230 total, 217 passed, zero failures, 13 scoped skips; new Skill checks 66/67 passed, one native Windows skip. Native Windows validation, fresh extras/installer checks and independent v2.1.0 behavior remain outstanding. Secondary host profiles are deferred. Stable v1.3.0 is unchanged.
 
 ## 1.3.0
 

@@ -317,7 +317,7 @@ class SkillOperations(unittest.TestCase):
         self.invoke('skill', 'check', self.target, '--profile', 'studio')
 
     def test_exact_pinned_skill_regression(self):
-        fixture = ROOT / 'skills/zipit'
+        fixture = ROOT / 'tests/fixtures/zipit-v2.0.1/zipit'
         original = {p.relative_to(fixture).as_posix(): p.read_bytes() for p in fixture.rglob('*') if p.is_file()}
         self.assertEqual({name: blob(raw) for name, raw in original.items()}, FIXTURE_BLOBS)
         source = self.base / 'zipit'
@@ -333,6 +333,40 @@ class SkillOperations(unittest.TestCase):
         self.assertEqual(actual, expected)
         self.invoke('skill', 'check', self.base / 'zipit.zip', '--profile', 'studio')
         self.assertEqual({p.relative_to(fixture).as_posix(): p.read_bytes() for p in fixture.rglob('*') if p.is_file()}, original)
+
+    def test_current_skill_studio_distribution(self):
+        fixture = ROOT / 'skills/zipit'
+        original = {p.relative_to(fixture).as_posix(): p.read_bytes()
+                    for p in fixture.rglob('*') if p.is_file()}
+        source = self.base / 'zipit'
+        shutil.copytree(fixture, source)
+        self.assertEqual(original['LICENSE'], (ROOT / 'LICENSE').read_bytes())
+        metadata, _, _ = skill.parse_skill(original['SKILL.md'], 'zipit', self.backend)
+        self.assertEqual(metadata['metadata']['version'], '2.1.0')
+        preview, _ = self.invoke('skill', 'pack', source, '--profile', 'studio', '--dry-run')
+        self.assertIn('studio-development-material', preview)
+        self.assertFalse((self.base / 'zipit.skill').exists())
+        self.invoke('skill', 'pack', source, '--profile', 'studio')
+        target = self.base / 'zipit.skill'
+        with zipfile.ZipFile(target) as z:
+            actual = {n[len('zipit/'):]: z.read(n) for n in z.namelist() if not n.endswith('/')}
+        expected = {k: v for k, v in original.items() if not k.startswith('tests/')}
+        self.assertEqual(actual, expected)
+        self.assertIn('references/skill-packaging.md', actual)
+        checked, _ = self.invoke('skill', 'check', target, '--profile', 'studio')
+        self.assertEqual(next(x for x in preview.splitlines() if x.startswith('Content SHA-256:')),
+                         next(x for x in checked.splitlines() if x.startswith('Content SHA-256:')))
+        self.assertEqual({p.relative_to(fixture).as_posix(): p.read_bytes()
+                          for p in fixture.rglob('*') if p.is_file()}, original)
+
+    def test_current_skill_trigger_fixture_preserves_historical_cases(self):
+        original = json.loads((ROOT / 'tests/fixtures/zipit-v2.0.1/zipit/tests/trigger-eval.json').read_text(encoding='utf-8'))
+        current = json.loads((ROOT / 'skills/zipit/tests/trigger-eval.json').read_text(encoding='utf-8'))
+        self.assertEqual(current['cases'][:len(original['cases'])], original['cases'])
+        self.assertEqual(len(current['cases']), 38)
+        self.assertEqual(len({case['id'] for case in current['cases']}), 38)
+        self.assertEqual([case['should_trigger'] for case in current['cases'][28:]],
+                         [True] * 7 + [False] * 3)
 
     def test_studio_referenced_exclusion_fails(self):
         self.framework()

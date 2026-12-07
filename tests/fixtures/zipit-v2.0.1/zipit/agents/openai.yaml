@@ -1,0 +1,4 @@
+interface:
+  display_name: "Zipit"
+  short_description: "Safely package, inspect, extract, back up and restore files with zipit"
+  default_prompt: "Use zipit on the authorized host, negotiate installed capabilities, and report verified results or explicit blockers."

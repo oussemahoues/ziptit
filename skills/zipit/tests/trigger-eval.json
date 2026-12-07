@@ -144,6 +144,56 @@
       "id": "T28",
       "should_trigger": true,
       "query": "Use zipit to diagnose my installed version before we decide whether to update it."
+    },
+    {
+      "id": "T29",
+      "should_trigger": true,
+      "query": "Use zipit to package ./my-skill as a verified Skill archive."
+    },
+    {
+      "id": "T30",
+      "should_trigger": true,
+      "query": "Use zipit skill check to validate my-skill.skill without writing anything."
+    },
+    {
+      "id": "T31",
+      "should_trigger": true,
+      "query": "Use zipit to preview a Studio Skill export and show its omissions."
+    },
+    {
+      "id": "T32",
+      "should_trigger": true,
+      "query": "Use zipit skill pack with my installed zipit 1.3.0."
+    },
+    {
+      "id": "T33",
+      "should_trigger": true,
+      "query": "Zipit doctor reports that its Skill YAML backend is missing. Diagnose it without installing anything."
+    },
+    {
+      "id": "T34",
+      "should_trigger": true,
+      "query": "Use zipit to create an encrypted Skill package."
+    },
+    {
+      "id": "T35",
+      "should_trigger": true,
+      "query": "Use zipit to package a Skill with the chatgpt profile."
+    },
+    {
+      "id": "T36",
+      "should_trigger": false,
+      "query": "Author a new Agent Skill for reviewing meeting minutes."
+    },
+    {
+      "id": "T37",
+      "should_trigger": false,
+      "query": "Audit the conceptual quality of these Skill instructions, not the archive."
+    },
+    {
+      "id": "T38",
+      "should_trigger": false,
+      "query": "Package this Skill with 7-Zip instead of zipit."
     }
   ]
 }
