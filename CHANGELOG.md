@@ -2,6 +2,14 @@
 
 Distribution/repository name: `ziptit`. Installed command: `zipit`.
 
+## 1.4.0 — development candidate
+
+- Implement Standard and Studio Skill source and archive validation, dry-run inventory and verified `.skill`/ZIP packaging.
+- Bound YAML parsing and recognized Markdown resource references; enforce path, inventory, hash, output and source-mutation checks. No host import, code execution or automatic dependency installation.
+- Add optional pinned `skill` extra, installer switch, diagnostics and distribution manifest. Preserve dependency-free ordinary ZIP operations.
+- Add 65 regression tests; development suite: 228 total, 215 passed, zero failed, 13 explicitly scoped skips. See [v1.4 validation](docs/v1.4-validation.md).
+- Native Windows validation, fresh combined-extra installation and portable Skill instruction update remain outstanding. Secondary host profiles are deferred. Stable v1.3.0 is unchanged.
+
 ## 1.3.0
 
 - Add repeatable `--exclude-from FILE`: UTF-8/BOM, trimmed lines, comments and blank lines, combined with inline patterns and optional share preset. Invalid pattern files stop before writing output.

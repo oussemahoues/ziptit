@@ -4,16 +4,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ziptit"
-version = "1.3.0"
+version = "1.4.0"
 description = "Everyday ZIP companion with safe packaging, verification and optional encryption"
 readme = "README.md"
 requires-python = ">=3.8"
 
 [project.optional-dependencies]
 encryption = ["pyzipper==0.4.0"]
+skill = ["PyYAML==6.0.3"]
 
 [project.scripts]
 zipit = "zipit:main"
 
 [tool.setuptools]
-py-modules = ["zipit", "zipit_desktop", "zipit_backup"]
+py-modules = ["zipit", "zipit_desktop", "zipit_backup", "zipit_skill"]

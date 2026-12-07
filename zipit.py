@@ -27,7 +27,7 @@ import zlib
 import zipit_desktop as desktop
 from zipit_desktop import OperationCancelled, copy_files
 
-VERSION = '1.3.0'
+VERSION = '1.4.0'
 AES_BACKEND_VERSION = '0.4.0'
 LARGE_BYTES = 5 * 1024 ** 3
 LARGE_ENTRIES = 50_000
@@ -1260,6 +1260,12 @@ def doctor_command(argv):
         if saved.get('encrypt'):
             print('  ERROR: encryption is enabled in settings but the backend is unavailable.')
             failed = True
+    import zipit_skill
+    try:
+        zipit_skill.yaml_backend()
+        print(f'Skill YAML backend: PyYAML {zipit_skill.YAML_VERSION} (importable)')
+    except zipit_skill.SkillError:
+        print(f'Skill YAML backend: unavailable or unsupported (optional; requires PyYAML {zipit_skill.YAML_VERSION})')
     if sys.platform == 'win32':
         try:
             import tkinter  # Import only: not a desktop availability claim.
@@ -1312,6 +1318,9 @@ def main(argv=None, *, password_prompt=None, confirmation_prompt=None):
     if argv and argv[0] in ('backup', 'restore'):
         import zipit_backup
         return zipit_backup.command(sys.modules[__name__], argv[0], argv[1:], confirmation_prompt)
+    if argv and argv[0] == 'skill':
+        import zipit_skill
+        return zipit_skill.command(sys.modules[__name__], argv[1:], confirmation_prompt)
     if argv and argv[0] == 'doctor':
         return doctor_command(argv[1:])
     if argv and argv[0] in ('--explorer-zip', '--explorer-extract', '--explorer-encrypt'):
@@ -1326,8 +1335,9 @@ def main(argv=None, *, password_prompt=None, confirmation_prompt=None):
                     '  zipit settings              Inspect saved preferences\n'
                     '  zipit doctor                Diagnose the installation\n'
                     '  zipit backup --help         Create incremental snapshots\n'
-                    '  zipit restore --help        Restore a verified snapshot',
-        epilog='Windows Explorer: zipit explorer install. Paths named settings, explorer, doctor, backup or restore: prefix ./ or use an absolute path.')
+                    '  zipit restore --help        Restore a verified snapshot\n'
+                    '  zipit skill --help          Check or package an Agent Skill',
+        epilog='Windows Explorer: zipit explorer install. Paths named settings, explorer, doctor, backup, restore or skill: prefix ./ or use an absolute path.')
     parser.add_argument('paths', nargs='*', help='Files or folders (default: current folder); additional ZIPs with --extract')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--list', dest='list_zip', metavar='ZIP', help='List archive entries without extracting')

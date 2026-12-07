@@ -1,10 +1,10 @@
 # zipit
 
-A small ZIP companion for everyday packaging, inspection and extraction, with optional AES password protection. Run `zipit` inside a directory to archive it, or pass files and folders. Version 1.3.0 includes the v1.2 P1+P2 reliability and usability improvements. The integrated runtime at `6797720aaa84b2315adf5f82d2f3a3a383eb7ed1` passed the Windows local release validator (163 passed, zero failed or skipped) and owner-reported desktop, pipx, manual installation/AES and local NTFS backup/restore checks. The application is frozen; Windows acceptance is complete within that owner-approved scope. Additional network storage and native Linux/macOS remain unverified. The portable Skill passed all nine targeted independent Antigravity behavioral cases under explicit application. Technical acceptance is complete within the recorded scope; stable publication requires separate owner authorization, and the repository's refs/tags identify the published revision. ChatGPT is a development/evaluation environment, not a supported consumer host for this release. See [VALIDATION.md](VALIDATION.md) for evidence boundaries.
+A small ZIP companion for everyday packaging, inspection and extraction, with optional AES password protection. This development branch introduces v1.4 Agent Skill validation and verified packaging for the Standard and Studio profiles. Stable v1.3.0 remains unchanged. Development regression and isolated distribution smoke checks passed within the scope recorded in [v1.4 validation](docs/v1.4-validation.md); strict native Windows acceptance and promotion are pending. See [implementation contract](docs/v1.4-spec.md). ChatGPT is a development/evaluation environment, not a supported consumer host.
 
 ## Install
 
-Requires Python 3.8 or later. Ordinary ZIP operations require no third-party runtime packages or external ZIP programs. AES encryption is optional and requires the reviewed `pyzipper==0.4.0` backend.
+Requires Python 3.8 or later. Ordinary ZIP operations require no third-party runtime packages or external ZIP programs. AES encryption is optional and requires the reviewed `pyzipper==0.4.0` backend. Skill validation and packaging require the separate optional extra `skill` (`PyYAML==6.0.3`). Ordinary ZIP operations do not require either extra.
 
 ### Recommended: pipx (Windows, Linux, macOS)
 
@@ -15,7 +15,7 @@ pipx install git+https://github.com/oussemahoues/ziptit.git
 zipit --version
 ```
 
-For a local checkout, use `pipx install --force ".[encryption]"` from the checkout directory, or omit `[encryption]` for ordinary ZIPs (`pipx install --force .`). If the command is not on PATH, run `pipx ensurepath` and open a new terminal. Update with `pipx upgrade ziptit`; on Windows run `zipit explorer uninstall` before `pipx uninstall ziptit` if you installed the Send To shortcuts.
+For a local checkout, use an isolated environment when testing a development candidate. The optional extras are `.[encryption]`, `.[skill]`, or `.[encryption,skill]`; plain `.` installs the dependency-free base. Only use `pipx install --force` to replace an existing installation intentionally. If the command is not on PATH, run `pipx ensurepath` and open a new terminal. Update with `pipx upgrade ziptit`; on Windows run `zipit explorer uninstall` before `pipx uninstall ziptit` if you installed the Send To shortcuts.
 
 ### Windows: no pipx required
 
@@ -25,12 +25,13 @@ Clone the repository or download and extract its ZIP. In PowerShell inside the e
 .\install.ps1
 ```
 
-The installer copies `zipit.py`, `zipit_desktop.py`, `zipit_backup.py` and `zipit.cmd` into `$HOME\bin` and adds that directory to your user PATH without requiring administrator privileges. It updates a prior manual installation in that location. If PowerShell blocks the script, inspect it first and use the manual commands below rather than weakening system-wide execution policy. Choose one installation method to avoid duplicate commands.
+The installer copies `zipit.py`, `zipit_desktop.py`, `zipit_backup.py`, `zipit_skill.py` and `zipit.cmd` into `$HOME\bin`, together with `zipit-LICENSE.txt` and adds that directory to your user PATH without requiring administrator privileges. It updates a prior manual installation in that location. Use `-Skill` for the pinned Skill backend, `-Encryption` for AES, or both switches together. Native execution of the revised installer remains an acceptance gate. If PowerShell blocks the script, inspect it first and use the manual commands below rather than weakening system-wide execution policy. Choose one installation method to avoid duplicate commands.
 
 ```powershell
 $bin = Join-Path $HOME 'bin'
 New-Item -ItemType Directory -Force -Path $bin | Out-Null
-Copy-Item .\zipit.py, .\zipit_desktop.py, .\zipit_backup.py, .\zipit.cmd -Destination $bin
+Copy-Item -LiteralPath .\zipit.py, .\zipit_desktop.py, .\zipit_backup.py, .\zipit_skill.py, .\zipit.cmd -Destination $bin
+Copy-Item -LiteralPath .\LICENSE -Destination (Join-Path $bin "zipit-LICENSE.txt")
 $userPath = [Environment]::GetEnvironmentVariable('Path','User')
 if (($userPath -split ';') -notcontains $bin) {
     [Environment]::SetEnvironmentVariable('Path', ("$userPath;$bin").Trim(';'), 'User')
@@ -39,7 +40,7 @@ $env:Path = "$bin;$env:Path"
 zipit --help
 ```
 
-The launcher uses `py -3` if available, otherwise `python`. To uninstall, first run `zipit explorer uninstall` if you installed the Send To shortcuts, then remove `$HOME\bin\zipit.py`, `$HOME\bin\zipit_desktop.py`, `$HOME\bin\zipit_backup.py` and `$HOME\bin\zipit.cmd`; keep the PATH entry if it contains other tools.
+The launcher uses `py -3` if available, otherwise `python`. To uninstall, first run `zipit explorer uninstall` if you installed the Send To shortcuts, then remove `$HOME\bin\zipit.py`, `$HOME\bin\zipit_desktop.py`, `$HOME\bin\zipit_backup.py`, `$HOME\bin\zipit_skill.py`, `$HOME\bin\zipit.cmd` and `$HOME\bin\zipit-LICENSE.txt`; keep the PATH entry if it contains other tools.
 
 ### Linux/macOS: manual installation
 
@@ -48,12 +49,14 @@ mkdir -p "$HOME/.local/bin"
 cp zipit.py "$HOME/.local/bin/zipit"
 cp zipit_desktop.py "$HOME/.local/bin/zipit_desktop.py"
 cp zipit_backup.py "$HOME/.local/bin/zipit_backup.py"
+cp zipit_skill.py "$HOME/.local/bin/zipit_skill.py"
+cp LICENSE "$HOME/.local/bin/zipit-LICENSE.txt"
 chmod +x "$HOME/.local/bin/zipit"
 export PATH="$HOME/.local/bin:$PATH"
 zipit --help
 ```
 
-Add the export to your shell startup file (`~/.bashrc` or `~/.zshrc`) for future sessions. Remove the three files with `rm "$HOME/.local/bin/zipit" "$HOME/.local/bin/zipit_desktop.py" "$HOME/.local/bin/zipit_backup.py"`. Alternatively, run `python3 /path/to/zipit.py` with both helper modules beside it. Do not mix helper modules from different versions.
+Add the export to your shell startup file (`~/.bashrc` or `~/.zshrc`) for future sessions. Remove the launcher, all three helper modules and the copied license notice with `rm "$HOME/.local/bin/zipit" "$HOME/.local/bin/zipit_desktop.py" "$HOME/.local/bin/zipit_backup.py" "$HOME/.local/bin/zipit_skill.py" "$HOME/.local/bin/zipit-LICENSE.txt"`. Alternatively, run `python3 /path/to/zipit.py` with all three helper modules beside it. Do not mix helper modules from different versions.
 
 ## Usage
 
@@ -257,7 +260,7 @@ Some of these files may be legitimate deliverables. To keep any of them, omit `-
 
 **Not a secret scanner:** the preset does not inspect file contents or guarantee that credentials, confidential data or unnecessary files are absent. Review the preview/archive before sharing. Normal `zipit` includes hidden files, credentials, existing ZIPs and other readable source contents unless explicitly excluded.
 
-## Reusable exclusion files (v1.3 candidate)
+## Reusable exclusion files (v1.3+)
 
 Keep rules in an explicitly selected UTF-8 text file (a UTF-8 BOM is accepted). Use one pattern per line; surrounding whitespace is trimmed, and blank lines and lines beginning with `#` are ignored. There is no automatic discovery, inline comment syntax, negation or Git ignore semantics. Patterns use the same case-sensitive basename and archive-relative path matching as `--exclude`; a matched directory is pruned. Use explicit `--exclude` for a literal leading `#` or edge whitespace. The pattern-file path is relative to the working directory unless absolute. A missing, unreadable, non-regular or invalid UTF-8 file fails before output creation. Multiple files and inline patterns are combined, alongside `--share` if enabled.
 
@@ -274,7 +277,7 @@ zipit Project --exclude-from .zipitignore --exclude '*.bak' --dry-run
 zipit Project --exclude-from .zipitignore --exclude '*.bak' --verify
 ```
 
-## Incremental backup and restore (v1.3 candidate)
+## Incremental backup and restore (v1.3+)
 
 **This is a manual, local, plaintext file-content backup, not a system image or a filesystem snapshot.** Backup archives and their manifests disclose file data, filenames, absolute source paths, filters and content hashes. Encrypted backup chains are not supported. Ordinary `zipit --encrypt` remains available for independent encrypted ZIPs. If the saved encryption preference is enabled, `backup` refuses unless the caller explicitly authorizes plaintext using `--no-encrypt`; this override never changes saved settings. Do not use plaintext backups for information requiring encryption unless suitable protected storage is independently established and authorized.
 
@@ -317,13 +320,30 @@ Use `zipit restore SNAPSHOT -o NEW_DIRECTORY`, not ordinary `--extract`: the ord
 - Existing output is never overwritten. Scans sources before staging, checks source file identity before/after reading, validates portable paths and publishes with no-clobber semantics. Rejects unsupported symbolic links, junctions and conflicting archive names; excluded subtrees are not traversed. Broad and large selections require explicit per-command approval. Windows drive/share roots require an explicit destination outside the selected roots; the POSIX filesystem root remains unsupported. Do not modify source files during compression; identity checks are not a concurrent filesystem snapshot.
 - Attempts to delete its own incomplete staging paths after handled errors or interruption; reports residual stages on subsequent writes. Exit codes: 0 success, 1 input/compression error, 2 invalid syntax. Verification failures also return 1. A failed clipboard or file-manager action does not invalidate the ZIP; the output path remains available. On headless systems, omit `--copy`, `--copy-file` and `--reveal`.
 
+## Agent Skill packaging (v1.4 development candidate)
+
+Install the optional `skill` extra in the test environment. The Standard and Studio profiles use the same bounded YAML, resource-reference and archive integrity checks.
+
+```text
+zipit skill check ./my-skill
+zipit skill check ./my-skill.skill
+zipit skill pack ./my-skill --dry-run
+zipit skill pack ./my-skill
+zipit skill pack ./my-skill --format zip
+zipit skill pack ./my-skill --profile studio
+```
+
+A source directory must have the exact `SKILL.md` entrypoint and a matching metadata slug. Standard preserves legitimate resource files and blocks disallowed development/cache/credential-like paths. Studio additionally requires a linked, nonempty `references/framework.md`, excludes defined development material, and reports omissions. Both validate recognized single-line literal Markdown links, definitions and root resource code spans; dynamic, HTML and multiline dependencies are not exhaustively checked. The profiles do not perform a secret-content scan or execute Skill instructions.
+
+Both formats are ZIP containers with one slug-named top-level directory. Default format is `.skill`; `--format zip` selects `.zip`. Packing is plaintext-only and refuses saved encryption unless `--no-encrypt` is explicit. Existing outputs are never overwritten. A dry run makes no output archive. The writer verifies the staged archive against the source inventory and SHA-256 hashes before publication. Archive checking never silently filters entries. A missing or unsupported YAML backend fails explicitly without installing packages. Host-specific ChatGPT and Claude profiles are deferred; packaging does not prove host import or behavioral acceptance. See the [implementation contract](docs/v1.4-spec.md) for the exact boundaries.
+
 ## Diagnostics
 
 ```powershell
 zipit doctor
 ```
 
-Shows the running version, distribution name (`ziptit`), Python executable, module path, filesystem PATH candidates, settings validity, optional AES backend availability and Windows shortcut status. On Windows, stale managed shortcut targets/arguments are reported; missing optional shortcuts are not an error. Shell aliases and functions are outside the PATH scan; use `Get-Command zipit -All` in PowerShell to verify precedence. The diagnostic is read-only, does not print settings values, and never repairs or installs anything. Exit 1 indicates invalid settings, a missing backend required by saved encryption settings, or a failed/stale shortcut check; absence of an optional feature or multiple PATH locations is reported without claiming that an installation is broken. The command reports Tcl/Tk importability, not actual desktop behavior. Do not interpret it as a security audit or a guarantee that all features work.
+Shows the running version, distribution name (`ziptit`), Python executable, module path, filesystem PATH candidates, settings validity, optional AES and Skill backend availability and Windows shortcut status. On Windows, stale managed shortcut targets/arguments are reported; missing optional shortcuts are not an error. Shell aliases and functions are outside the PATH scan; use `Get-Command zipit -All` in PowerShell to verify precedence. The diagnostic is read-only, does not print settings values, and never repairs or installs anything. Exit 1 indicates invalid settings, a missing backend required by saved encryption settings, or a failed/stale shortcut check; absence of an optional feature or multiple PATH locations is reported without claiming that an installation is broken. The command reports Tcl/Tk importability, not actual desktop behavior. Do not interpret it as a security audit or a guarantee that all features work.
 
 ## Troubleshooting
 
@@ -380,7 +400,7 @@ Creation uses WinZip AES-256 AE-2. **File names and ZIP metadata remain visible.
 
 ## Agent integration
 
-The portable [zipit Agent Skill](skills/zipit/SKILL.md) guides shell-capable agents in using the installed CLI. Skill v2.0.1 sources are pinned to the reviewed revision `c33ebbc699ec94a42035449faade9a7987bc254d` and have passed static review and 21 explicitly guidance-applied ChatGPT sandbox checks. Accessible ChatGPT instruction body and references were verified for development; ChatGPT consumer import and activation are deferred by owner, with no activation or host compatibility claim. Independent explicit-application testing in Antigravity CLI passed B01–B09, including real CLI execution and refusal decisions; one case was decision-only. This does not establish automatic registration or activation, or support for other agent hosts. For distribution, export the single `zipit/` Skill directory with SKILL.md, agents/openai.yaml, references and a copy of the root LICENSE; keep `tests/trigger-eval.json` outside the upload archive. Install zipit separately on the host containing the authorized files. The skill does not grant shell/filesystem access, automatically register itself, or provide remote access to a PC. Check installed version and help before relying on v1.2 or v1.3 capabilities. See [ROADMAP.md](ROADMAP.md) for release gates and deferred validation.
+The portable [zipit Agent Skill](skills/zipit/SKILL.md) guides shell-capable agents in using the installed CLI. Skill v2.0.1 sources are pinned to the reviewed revision `c33ebbc699ec94a42035449faade9a7987bc254d` and have passed static review and 21 explicitly guidance-applied ChatGPT sandbox checks. Accessible ChatGPT instruction body and references were verified for development; ChatGPT consumer import and activation are deferred by owner, with no activation or host compatibility claim. Independent explicit-application testing in Antigravity CLI passed B01–B09, including real CLI execution and refusal decisions; one case was decision-only. This does not establish automatic registration or activation, or support for other agent hosts. For distribution, export the single `zipit/` Skill directory with SKILL.md, agents/openai.yaml, references and a copy of the root LICENSE; keep `tests/trigger-eval.json` outside the upload archive. Install zipit separately on the host containing the authorized files. The skill does not grant shell/filesystem access, automatically register itself, or provide remote access to a PC. Check installed version and help before relying on version-specific capabilities. The pinned v2.0.1 Skill is unchanged and does not define the new v1.4 namespace; updating its portable instructions is a separate work item. See [ROADMAP.md](ROADMAP.md) for release gates and deferred validation.
 
 ## Development
 
@@ -388,7 +408,7 @@ The portable [zipit Agent Skill](skills/zipit/SKILL.md) guides shell-capable age
 python -m unittest discover -s tests -v
 ```
 
-The base suite uses only the Python standard library. The AES round-trip and tamper tests require the optional pinned backend; interoperability additionally needs 7-Zip. No GitHub Actions dependency. The strict release validator requires the backend and 7-Zip, runs the expanded suite (at least 163 tests), and rejects unexpected skips. On Windows:
+Ordinary ZIP operations use only the Python standard library. The full regression suite requires the pinned AES and Skill backends; interoperability additionally needs 7-Zip. No GitHub Actions dependency. The strict release validator requires both backends and 7-Zip, runs at least 228 tests, and rejects unexpected skips. Native v1.4 acceptance is pending. On Windows:
 
 ```powershell
 if (Get-Command py -ErrorAction SilentlyContinue) {
@@ -398,14 +418,14 @@ if (Get-Command py -ErrorAction SilentlyContinue) {
 }
 if ($LASTEXITCODE -ne 0) { throw "Virtual environment creation failed." }
 $python = ".\.venv\Scripts\python.exe"
-& $python -m pip install ".[encryption]"
+& $python -m pip install ".[encryption,skill]"
 if ($LASTEXITCODE -ne 0) { throw "AES backend installation failed." }
 $env:Path = "$env:ProgramFiles\7-Zip;$env:Path"
 & $python validate_release.py
 if ($LASTEXITCODE -ne 0) { throw "Release validation failed." }
 ```
 
-On other platforms install 7-Zip on PATH and use a Python virtual environment with `pip install ".[encryption]"`; then run `python validate_release.py`. Record OS/Python/backend versions, exact candidate, and full test results. Windows is the immediate acceptance platform; Linux/macOS native validation is deferred. The bounded reader uses CPython zipfile internals and the exact reviewed AES backend; validate on each Python/platform combination before claiming support. Native Explorer selection, progress/cancellation, extraction confirmation, password and completion dialogs and actual ZIP clipboard paste have owner-reported Windows acceptance separate from automated regression. Mapped/network storage remains outside the accepted scope. Tests use small fixtures and lowered resource thresholds rather than creating huge archives.
+On other platforms install 7-Zip on PATH and use a Python virtual environment with `pip install ".[encryption,skill]"`; then run `python validate_release.py`. Record OS/Python/backend versions, exact candidate, and full test results. Windows is the immediate acceptance platform; Linux/macOS native validation is deferred. The bounded reader uses CPython zipfile internals and the exact reviewed AES backend; validate on each Python/platform combination before claiming support. Native Explorer selection, progress/cancellation, extraction confirmation, password and completion dialogs and actual ZIP clipboard paste have owner-reported Windows acceptance separate from automated regression. Mapped/network storage remains outside the accepted scope. Tests use small fixtures and lowered resource thresholds rather than creating huge archives.
 
 ## License
 

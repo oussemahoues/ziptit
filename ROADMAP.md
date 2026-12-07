@@ -14,13 +14,13 @@ Released on `main` at commit `61c564e9cb60195e05e8952f8e61a72ab6d866da`. Include
 | --- | --- | --- |
 | v1.1.0 | Previous stable baseline | Existing Windows local release gate passed; desktop and deferred platform gaps remain documented. |
 | v1.2.0 | Historical candidate on `release/v1.2` | Inherited P1/P2 coverage passed on repaired v1.3; standalone v1.2 not separately approved. |
-| v1.3.0 | Technically accepted; publication governed separately | Integrated Windows regression 163/163, owner-accepted local NTFS field scope, portable Skill behavior and inspected distribution notice checks complete. |
+| v1.3.0 | Published stable | Integrated Windows regression 163/163, owner-accepted local NTFS field scope, portable Skill behavior and inspected distribution notice checks complete. |
 | Agent Skill v2.0.1 | Behavior accepted within tested explicit-application scope | Static review, 21 development sandbox checks and 9/9 independent Antigravity cases passed. ChatGPT consumer import and activation deferred by owner. Skill version is independent of CLI version. |
-| v1.4.0 | Planned | Skill validation and packaging. |
+| v1.4.0 | Development candidate | Standard and Studio implemented; development regression passed with scoped skips. Native Windows acceptance and promotion pending. |
 | v1.5.0 | Planned | Backup lifecycle inspection and consolidation. |
 | v1.6.0 | Planned | Encrypted incremental backup and restore. |
 
-Prioritize closing v1.3 release debt before implementing v1.4. The latest candidate contains the earlier v1.2 work; validate the exact chosen release revision and retain its evidence. Do not treat an implemented feature, a static package or a Git commit as acceptance. The integrated candidate contains the latest roadmap and exact reviewed Skill; the final Windows regression passed before documentation/license-only preparation. Independent portable agent behavior and distribution notice verification are complete within the recorded evidence scope. Maintain verified source equality, check any rebuilt publication artifacts and obtain owner approval of the final commit before promotion/tag. The owner selected [MIT](LICENSE) for original repository content and accepted Windows local NTFS scope; additional network storage and native Linux/macOS remain deferred. No hosted CI dependency.
+Stable v1.3.0 is published and remains protected. Develop v1.4 on its release branch, verify the exact candidate and actual distribution artifacts, complete native Windows acceptance, and obtain owner authorization before promotion/tag. Additional network storage and native Linux/macOS remain deferred. No hosted CI dependency.
 
 ## v1.2 — Reliability and refinement (candidate)
 
@@ -62,13 +62,13 @@ Implemented on `release/v1.3` at `56acc6620dc615df20fae3d048fbdcb9a6f46923`, bas
 - Test baseline creation, no-change runs, added/modified/renamed/deleted files, exclusion changes, interrupted backup, collisions, invalid chains and complete restore to a new directory. Compare restored paths and content hashes with the intended snapshot; test permission/space failures and actual Windows storage behavior. Keep source data and existing snapshots unchanged.
 - Inherit v1.2 safety gates and Windows local validation policy; Linux/macOS validation remains deferred. Document backup and recovery limitations and keep the Agent Skill version-gated so candidate commands are never represented as stable.
 
-## v1.4 — Agent Skill packaging (specified; implementation pending)
+## v1.4 — Agent Skill packaging (development candidate)
 
-Development branch: `release/v1.4`, based on the stable v1.3.0 tag. See the [v1.4 implementation contract](docs/v1.4-spec.md) for the precise command, safety, profile and acceptance rules. Standard and Studio are the first priorities; secondary host profiles require surface-specific verification.
+Development branch: `release/v1.4`, based on the stable v1.3.0 tag. See the [v1.4 implementation contract](docs/v1.4-spec.md) for the precise command, safety, profile and acceptance rules. Standard and Studio are implemented and development-tested. Secondary host profiles are deferred pending surface-specific verification. See [development evidence](docs/v1.4-validation.md).
 
 Provide a controlled packaging utility, not a Skill authoring, installation or behavioral-evaluation engine. Start after v1.3 release acceptance. The format is ordinary ZIP with a `.skill` or `.zip` extension; `.skill` is a convenience artifact, not a universal host import format.
 
-### Planned command contract
+### Command contract
 
 | Command | Intended operation |
 | --- | --- |
@@ -80,7 +80,7 @@ Provide a controlled packaging utility, not a Skill authoring, installation or b
 | `zipit skill pack . --format zip --profile chatgpt` | Produce a single-Skill upload ZIP named skill.zip by default. |
 | `zipit skill pack . --profile studio` | Apply Skill Studio distribution rules and report development-only exclusions. |
 
-Syntax, option combinations and output naming are planned contracts, not available in v1.3. Default profile is `standard`; default output is a fresh sibling archive outside the selected source, using the validated Skill name (ChatGPT ZIP profile: `skill.zip`). Support explicit `-o`, no overwrite and a clear collision error. Keep `skill` an explicit command namespace; document disambiguation for literal input paths named skill. Preserve ordinary ZIP behavior and dependency-free installation.
+Standard and Studio commands are implemented on the v1.4 branch; they are not available in v1.3. Host-specific profiles remain unimplemented. Default profile is `standard`; default output is a fresh sibling archive outside the selected source, using the validated Skill name (ChatGPT ZIP profile: `skill.zip`). Support explicit `-o`, no overwrite and a clear collision error. Keep `skill` an explicit command namespace; document disambiguation for literal input paths named skill. Preserve ordinary ZIP behavior and dependency-free installation.
 
 ### Validation profiles and distribution rules
 
@@ -88,8 +88,8 @@ Use the [Agent Skills specification](https://agentskills.io/specification) as th
 
 - **Standard:** exactly one selected directory with case-exact root `SKILL.md`, valid UTF-8 YAML frontmatter and nonempty instructions. Validate required name/description and applicable optional fields against the specification (including name length/slug/parent-directory match, description length, compatibility length and metadata types). Reject malformed or ambiguous YAML. Treat recommended length and progressive disclosure as warnings, not universal mandatory rules. Additional resource directories are allowed. Check local references and paths without executing code.
 - **Studio:** extend standard using the [Skill Studio export contract](https://github.com/oussemahoues/skill-studio/blob/main/distributions/chatgpt/skill-studio/references/host-and-export.md). Require a usable embedded `references/framework.md` linked by SKILL.md; distinguish development sources from export members. Exclude evaluation fixtures (including `tests/trigger-eval.json`), private project context, notebooks, receipts, credentials and unrelated Skills; surface omissions, and block if a shipped dependency would be removed. Use explicit, reviewable rules rather than silently omitting arbitrary assets.
-- **ChatGPT:** one Skill directory within `skill.zip` following the verified upload contract; validate `agents/openai.yaml` under the project's ChatGPT metadata profile. Do not equate archive validity with registration or activation.
-- **Claude:** apply the documented target upload layout and current host-specific rules, without treating Studio-only requirements as universal. Filesystem-host deployment and installation remain outside this feature.
+- **ChatGPT (deferred):** one Skill directory within `skill.zip` following the verified upload contract; validate `agents/openai.yaml` under the project's ChatGPT metadata profile. Do not equate archive validity with registration or activation.
+- **Claude (deferred):** apply the documented target upload layout and current host-specific rules, without treating Studio-only requirements as universal. Filesystem-host deployment and installation remain outside this feature.
 
 Archive layout: one enclosing folder named for the validated Skill slug, with `SKILL.md` directly inside that folder and preserved relative resource paths. Do not flatten, invent wrapper levels or accept multiple Skills. Read-only checking must reject traversal, links, case/Unicode-equivalent name conflicts, duplicate entrypoints, unsupported encryption and resource-limit violations. Inspect the actual selected member set; report suspicious sensitive filenames and prohibited development material. Filename screening is not a content-based secret scan. Never silently ignore a failing required reference or package a different scope than previewed. Do not execute packaged scripts, install Skills, use the network to fetch missing resources automatically, or claim behavioral safety.
 

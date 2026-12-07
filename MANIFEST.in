@@ -1,0 +1,10 @@
+# Keep the source distribution testable without a Git checkout.
+include LICENSE install.ps1 zipit.cmd validate_release.py
+include skills/zipit/SKILL.md
+include skills/zipit/agents/openai.yaml
+include skills/zipit/references/backup.md
+include skills/zipit/references/cli-contract.md
+include skills/zipit/references/framework.md
+include skills/zipit/references/host.md
+include skills/zipit/tests/trigger-eval.json
+recursive-include tests test_*.py
