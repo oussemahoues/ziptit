@@ -62,7 +62,9 @@ Implemented on `release/v1.3` at `56acc6620dc615df20fae3d048fbdcb9a6f46923`, bas
 - Test baseline creation, no-change runs, added/modified/renamed/deleted files, exclusion changes, interrupted backup, collisions, invalid chains and complete restore to a new directory. Compare restored paths and content hashes with the intended snapshot; test permission/space failures and actual Windows storage behavior. Keep source data and existing snapshots unchanged.
 - Inherit v1.2 safety gates and Windows local validation policy; Linux/macOS validation remains deferred. Document backup and recovery limitations and keep the Agent Skill version-gated so candidate commands are never represented as stable.
 
-## v1.4 — Agent Skill packaging (planned)
+## v1.4 — Agent Skill packaging (specified; implementation pending)
+
+Development branch: `release/v1.4`, based on the stable v1.3.0 tag. See the [v1.4 implementation contract](docs/v1.4-spec.md) for the precise command, safety, profile and acceptance rules. Standard and Studio are the first priorities; secondary host profiles require surface-specific verification.
 
 Provide a controlled packaging utility, not a Skill authoring, installation or behavioral-evaluation engine. Start after v1.3 release acceptance. The format is ordinary ZIP with a `.skill` or `.zip` extension; `.skill` is a convenience artifact, not a universal host import format.
 
