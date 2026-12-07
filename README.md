@@ -380,7 +380,7 @@ Creation uses WinZip AES-256 AE-2. **File names and ZIP metadata remain visible.
 
 ## Agent integration
 
-The portable [zipit Agent Skill](skills/zipit/SKILL.md) guides shell-capable agents in using the installed CLI. Copy the complete `skills/zipit` directory to the host's configured skill directory or package it for import. Install zipit separately on the host containing the authorized files. The skill does not grant shell/filesystem access, automatically register itself, or provide remote access to a PC. Check installed version and help before relying on candidate-only v1.2 or v1.3 behavior. See [ROADMAP.md](ROADMAP.md) for release gates and deferred validation.
+The portable [zipit Agent Skill](skills/zipit/SKILL.md) guides shell-capable agents in using the installed CLI. For this integration candidate, the Skill v2.0.1 sources are pinned to the reviewed revision `c33ebbc699ec94a42035449faade9a7987bc254d` and await actual host acceptance. For distribution, export the single `zipit/` Skill directory with SKILL.md, agents/openai.yaml and references; keep `tests/trigger-eval.json` outside the upload archive. Install zipit separately on the host containing the authorized files. The skill does not grant shell/filesystem access, automatically register itself, or provide remote access to a PC. Check installed version and help before relying on candidate-only v1.2 or v1.3 behavior. See [ROADMAP.md](ROADMAP.md) for release gates and deferred validation.
 
 ## Development
 

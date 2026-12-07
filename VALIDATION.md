@@ -52,6 +52,30 @@ Pipx's uv backend rejected the local Windows Git file URL with a branch suffix b
 
 Evidence boundary: the actual `install.ps1` installer and encryption-capable manual-copy environment were not separately exercised. Native large-scope confirmation dialog behavior is covered by automated tests, but no separate interactive acceptance receipt was supplied. No additional mapped/network filesystem behavior is inferred from the F: test. Linux/macOS native acceptance remains deferred by owner decision.
 
+## Integration candidate and application code freeze
+
+The owner authorized a code freeze on 2026-12-07. The immutable accepted application runtime and test baseline is commit `433092e624bf08a5b8755d742d396248e9599840`; the documentation baseline is `6e5d44ec9bce0b5675e9c3dbbc8bee63c22fc8f3`. Runtime, installer, packaging metadata and application test blobs must remain byte-identical to the tested revision for this integration. A defect requiring code changes must reopen the affected acceptance gates. This is a release-process freeze, not a GitHub branch-protection rule.
+
+The separate `integration/v1.3` integration candidate combines the frozen application, reconciled roadmap (including main's `0120848d215b6e86876cbd016f3f86c55bd8c598` history), and all seven reviewed Skill source files from `c33ebbc699ec94a42035449faade9a7987bc254d`. The original stable, release and Skill review branches are preserved. The Skill remains an **unaccepted review candidate**; integration into this isolated branch is preparation for testing, not adoption on the stable branch. The Skill's pinned older CLI source anchors remain intact as historical reviewed contracts; use the repaired runtime identity and observed version/help for the actual host test.
+
+### Integrated release gate
+
+| Gate | State |
+| --- | --- |
+| Frozen runtime and test tree equality | PASS — compare against the repaired runtime commit. |
+| Exact reviewed Skill source tree equality | PASS — compare all seven Skill blobs against the review commit. |
+| Application regression and owner field evidence | PASS on the frozen runtime, within the scope above. |
+| Skill structural review | PASS_STATIC_ONLY on the pinned review revision. |
+| Single-Skill distribution and actual host registration | NOT_RUN on the integration candidate; retain exact archive/member hashes and host/version. |
+| Natural-language and explicit activation | NOT_RUN; execute the 28 cases in `skills/zipit/tests/trigger-eval.json` on the intended agent host, record observed activation separately from expected labels. |
+| Skill behavioral acceptance | NOT_RUN; exercise a verified filtered ZIP, read-only preview, check/extract, baseline/increment/no-change/restore, version gating, scope and destination refusal, unavailable hidden prompt, encryption downgrade refusal, unsafe chain and ambiguous output handling. Verify observed tool calls, exit codes, path scope, content hashes and side effects on synthetic fixtures; do not count instructions or mocks as actual execution. |
+| Remaining Windows field evidence | OPEN — actual install.ps1, encryption-capable manual-copy installation, native broad-scope confirmation and any intended additional network storage; explicitly resolve or disposition each. |
+| Final integrated Windows regression | NOT_RUN; execute validate_release.py against the exact integrated tree before promotion. |
+| License selection and human release acceptance | OPEN — owner decision; no license assumed. |
+| Stable promotion and tag | BLOCKED until applicable gates are accepted. |
+
+Keep `skills/zipit/tests/trigger-eval.json` as development evidence outside the distributable Skill. Export only the single `zipit/` directory containing SKILL.md, agents/openai.yaml and the four references. Do not execute bundled content merely to validate packaging. Record package, installation, invocation and behavior as independent proofs. A cloud host without authorized access to the Windows runtime must report that limitation, not simulate execution.
+
 ## Design constraints and remaining acceptance
 
 Backup chains are plaintext, manual, local and explicitly selected. Content hashes and manifest identities detect inconsistency but are not signatures. Backup is not a point-in-time filesystem snapshot, full system image or metadata-preserving restoration. All predecessor archives must remain intact. New chains have fixed budgets (128 snapshots, 16 MiB per manifest, 32 MiB aggregate manifests, and inherited byte/entry limits). These provisional limits are documented in README.md. No automatic retention, scheduling or encrypted chains are implemented.

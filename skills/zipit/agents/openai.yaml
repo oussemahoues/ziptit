@@ -1,4 +1,4 @@
 interface:
   display_name: "Zipit"
-  short_description: "Safely package, verify, encrypt and extract ZIPs with zipit"
-  default_prompt: "Use zipit to package or inspect the requested files with explicit scope and verified output."
+  short_description: "Safely package, inspect, extract, back up and restore files with zipit"
+  default_prompt: "Use zipit on the authorized host, negotiate installed capabilities, and report verified results or explicit blockers."
