@@ -38,7 +38,7 @@ def main():
         if allowed.get(test.id()) != reason:
             unexpected.append(test.id())
         print(f'SKIP: {test.id()} ({reason})', file=sys.stderr)
-    if unexpected or not result.wasSuccessful() or result.testsRun < 156:
+    if unexpected or not result.wasSuccessful() or result.testsRun < 163:
         print('LOCAL RELEASE GATE FAILED', file=sys.stderr)
         return 1
     print('LOCAL RELEASE GATE PASSED for this host; desktop and other-platform checks remain separate.')

@@ -388,7 +388,7 @@ The portable [zipit Agent Skill](skills/zipit/SKILL.md) guides shell-capable age
 python -m unittest discover -s tests -v
 ```
 
-The base suite uses only the Python standard library. The AES round-trip and tamper tests require the optional pinned backend; interoperability additionally needs 7-Zip. No GitHub Actions dependency. The strict release validator requires the backend and 7-Zip, runs the expanded suite (at least 156 tests), and rejects unexpected skips. On Windows:
+The base suite uses only the Python standard library. The AES round-trip and tamper tests require the optional pinned backend; interoperability additionally needs 7-Zip. No GitHub Actions dependency. The strict release validator requires the backend and 7-Zip, runs the expanded suite (at least 163 tests), and rejects unexpected skips. On Windows:
 
 ```powershell
 if (Get-Command py -ErrorAction SilentlyContinue) {

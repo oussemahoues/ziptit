@@ -377,12 +377,46 @@ def file_identity(info):
             info.st_mtime_ns, info.st_ctime_ns)
 
 
+def windows_file_identity(path, before):
+    """Bind a regular path to an open handle, using comparable metadata.
+
+    On CPython 3.12+ Windows, lstat reports creation time as st_ctime,
+    while fstat can report metadata change time. Path-based modes may also
+    include extension-derived executable bits. Compare path observations
+    with path observations, and use fstat for all regular-file stamps.
+    Never fall back to size/time-only identity when a file ID is unavailable.
+    """
+    def path_matches_handle(info, opened):
+        return (stat.S_ISREG(info.st_mode) and stat.S_ISREG(opened.st_mode)
+                and info.st_ino != 0 and opened.st_ino != 0
+                and os.path.samestat(info, opened)
+                and info.st_size == opened.st_size
+                and info.st_mtime_ns == opened.st_mtime_ns)
+
+    if not stat.S_ISREG(before.st_mode):
+        raise ValueError(f'Source is no longer a regular file: {path}')
+    with path.open('rb') as stream:
+        opened = os.fstat(stream.fileno())
+        after = path.lstat()
+        if (file_identity(before) != file_identity(after)
+                or not path_matches_handle(before, opened)
+                or not path_matches_handle(after, opened)
+                or kind(path) != 'file' or path.resolve(strict=True) != path
+                or file_identity(os.fstat(stream.fileno())) != file_identity(opened)):
+            raise ValueError(f'Source changed while measuring identity or file identity unavailable: {path}')
+        return file_identity(opened)
+
+
 def source_identity(path):
     category = kind(path)
     if path.resolve(strict=True) != path:
         raise ValueError(f'Source path changed during operation: {path}')
     info = path.lstat()
-    return file_identity(info) if category == 'file' else (info.st_dev, info.st_ino, info.st_mode)
+    if category == 'file':
+        if os.name == 'nt':
+            return windows_file_identity(path, info)
+        return file_identity(info)
+    return (info.st_dev, info.st_ino, info.st_mode)
 
 
 def check_source(path, expected):
