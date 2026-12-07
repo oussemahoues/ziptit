@@ -1,6 +1,6 @@
 # zipit
 
-A small ZIP companion for everyday packaging, inspection and extraction, with optional AES password protection. This development branch introduces v1.4 Agent Skill validation and verified packaging for the Standard and Studio profiles. Stable v1.3.0 remains unchanged. Development regression and isolated distribution smoke checks passed within the scope recorded in [v1.4 validation](docs/v1.4-validation.md); strict native Windows acceptance and promotion are pending. See [implementation contract](docs/v1.4-spec.md). ChatGPT is a development/evaluation environment, not a supported consumer host.
+A small ZIP companion for everyday packaging, inspection and extraction, with optional AES password protection. This development branch introduces v1.4 Agent Skill validation and verified packaging for the Standard and Studio profiles. Stable v1.3.0 remains unchanged. Development checks, strict Windows regression (231 tests, 229 passed, two permitted symlink skips), four isolated pip installation combinations and eight independent portable Skill cases passed within the scope recorded in [v1.4 validation](docs/v1.4-validation.md). The revised manual Windows installer remains unvalidated; resolution of that gate and owner authorization are required before promotion. See [implementation contract](docs/v1.4-spec.md). ChatGPT is a development/evaluation environment, not a supported consumer host.
 
 ## Install
 
@@ -25,7 +25,7 @@ Clone the repository or download and extract its ZIP. In PowerShell inside the e
 .\install.ps1
 ```
 
-The installer copies `zipit.py`, `zipit_desktop.py`, `zipit_backup.py`, `zipit_skill.py` and `zipit.cmd` into `$HOME\bin`, together with `zipit-LICENSE.txt` and adds that directory to your user PATH without requiring administrator privileges. It updates a prior manual installation in that location. Use `-Skill` for the pinned Skill backend, `-Encryption` for AES, or both switches together. Native execution of the revised installer remains an acceptance gate. If PowerShell blocks the script, inspect it first and use the manual commands below rather than weakening system-wide execution policy. Choose one installation method to avoid duplicate commands.
+The installer copies `zipit.py`, `zipit_desktop.py`, `zipit_backup.py`, `zipit_skill.py` and `zipit.cmd` into `$HOME\bin`, together with `zipit-LICENSE.txt` and adds that directory to your user PATH without requiring administrator privileges. It updates a prior manual installation in that location. Use `-Skill` for the pinned Skill backend, `-Encryption` for AES, or both switches together. Native execution of the revised installer is blocked by lack of an isolated Windows profile/host. The pip installation path has separate passing evidence. Do not interpret that evidence as acceptance of this installer. If PowerShell blocks the script, inspect it first and use the manual commands below rather than weakening system-wide execution policy. Choose one installation method to avoid duplicate commands.
 
 ```powershell
 $bin = Join-Path $HOME 'bin'
@@ -400,7 +400,7 @@ Creation uses WinZip AES-256 AE-2. **File names and ZIP metadata remain visible.
 
 ## Agent integration
 
-The portable [zipit Agent Skill v2.1.0](skills/zipit/SKILL.md) guides shell-capable agents in using the installed CLI, including the v1.4 Standard/Studio namespace. It preserves version-aware capability negotiation, authorization, confidentiality and truthful result framing. It adds the MIT notice and a dedicated Skill packaging reference. Export it with `zipit skill pack ./skills/zipit --profile studio --format zip`; select a fresh destination outside the source, confirm plaintext intent and inspect the preview first. The development trigger fixture is excluded by Studio. The historical v2.0.1 source is preserved byte-for-byte in [tests/fixtures/zipit-v2.0.1/zipit](tests/fixtures/zipit-v2.0.1/zipit) and the original review commit. Earlier independent Antigravity evidence applies to v2.0.1 only. The v2.1.0 candidate passed structural checks, self-packaging and targeted development CLI checks; independent explicit-application behavior remains pending. The Skill does not grant shell/filesystem access, install itself, or prove host import or activation. ChatGPT consumer integration and host-specific packaging profiles remain deferred. See [v1.4 validation](docs/v1.4-validation.md).
+The portable [zipit Agent Skill v2.1.0](skills/zipit/SKILL.md) guides shell-capable agents in using the installed CLI, including the v1.4 Standard/Studio namespace. It preserves version-aware capability negotiation, authorization, confidentiality and truthful result framing. It adds the MIT notice and a dedicated Skill packaging reference. Export it with `zipit skill pack ./skills/zipit --profile studio --format zip`; select a fresh destination outside the source, confirm plaintext intent and inspect the preview first. The development trigger fixture is excluded by Studio. The historical v2.0.1 source is preserved byte-for-byte in [tests/fixtures/zipit-v2.0.1/zipit](tests/fixtures/zipit-v2.0.1/zipit) and the original review commit. Earlier independent Antigravity evidence applies to v2.0.1 only. The v2.1.0 candidate passed structural checks, self-packaging, targeted development CLI checks and all eight independent explicit-application cases in the supplied Antigravity Windows report. These cases include actual operations and observed refusal/plan-change decisions; automatic activation is not established. The Skill does not grant shell/filesystem access, install itself, or prove host import or activation. ChatGPT consumer integration and host-specific packaging profiles remain deferred. See [v1.4 validation](docs/v1.4-validation.md).
 
 ## Development
 
@@ -408,7 +408,7 @@ The portable [zipit Agent Skill v2.1.0](skills/zipit/SKILL.md) guides shell-capa
 python -m unittest discover -s tests -v
 ```
 
-Ordinary ZIP operations use only the Python standard library. The full regression suite requires the pinned AES and Skill backends; interoperability additionally needs 7-Zip. No GitHub Actions dependency. The strict release validator requires both backends and 7-Zip, runs at least 231 tests, and rejects unexpected skips. Native v1.4 acceptance is pending. On Windows:
+Ordinary ZIP operations use only the Python standard library. The full regression suite requires the pinned AES and Skill backends; interoperability additionally needs 7-Zip. No GitHub Actions dependency. The strict release validator requires both backends and 7-Zip, runs at least 231 tests, and rejects unexpected skips. The corrected v1.4 strict Windows suite passed with two permitted symlink-privilege skips; manual installer acceptance remains separate. On Windows:
 
 ```powershell
 if (Get-Command py -ErrorAction SilentlyContinue) {
