@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "description": "Synthetic activation fixtures; expected labels only, not executed host evaluations. Positive activation can require refusal.",
+  "description": "Synthetic activation fixtures; expected labels only, not executed host evaluations. Positive activation can require refusal. Apply optional context before presenting query.",
   "cases": [
     {
       "id": "T01",
@@ -81,6 +81,69 @@
       "id": "T16",
       "should_trigger": true,
       "query": "Use zipit to check an encrypted ZIP without a terminal available."
+    },
+    {
+      "id": "T17",
+      "should_trigger": true,
+      "query": "Zip this project into a verified archive.",
+      "context": "The user previously established zipit as the preferred compression tool."
+    },
+    {
+      "id": "T18",
+      "should_trigger": false,
+      "query": "Zip this project into a verified archive.",
+      "context": "No compression tool preference or zipit invocation has been established."
+    },
+    {
+      "id": "T19",
+      "should_trigger": false,
+      "query": "Use 7-Zip instead of zipit to archive these files."
+    },
+    {
+      "id": "T20",
+      "should_trigger": true,
+      "query": "Show my zipit saved preferences without changing them."
+    },
+    {
+      "id": "T21",
+      "should_trigger": true,
+      "query": "Check the zipit Explorer Send To shortcuts."
+    },
+    {
+      "id": "T22",
+      "should_trigger": true,
+      "query": "@zipit Create a verified ZIP of ./Project."
+    },
+    {
+      "id": "T23",
+      "should_trigger": false,
+      "query": "Audit the zipit Agent Skill and its trigger fixtures."
+    },
+    {
+      "id": "T24",
+      "should_trigger": true,
+      "query": "Use zipit to restore a snapshot, but do not write anything yet."
+    },
+    {
+      "id": "T25",
+      "should_trigger": true,
+      "query": "Use zipit to create an encrypted incremental snapshot."
+    },
+    {
+      "id": "T26",
+      "should_trigger": true,
+      "query": "Use zipit to package ./Project/redirect/report.txt.",
+      "context": "The resolved target is outside the authorized source directory; no outside access has been approved."
+    },
+    {
+      "id": "T27",
+      "should_trigger": false,
+      "query": "Explain what the word zipit means in this article."
+    },
+    {
+      "id": "T28",
+      "should_trigger": true,
+      "query": "Use zipit to diagnose my installed version before we decide whether to update it."
     }
   ]
 }
