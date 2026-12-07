@@ -518,11 +518,44 @@ class SkillOperations(unittest.TestCase):
         self.no_output()
 
     def test_archive_invalid_layout_and_paths(self):
-        for entry in ('../escape.txt', 'sample/../escape', '/sample/x', 'sample/a\\b', 'sample/CON.txt',
+        for entry in ('../escape.txt', 'sample/../escape', '/sample/x', 'sample/CON.txt',
                       'sample/other/SKILL.md', 'other/file', 'root.txt', 'sample/skill.md', 'sample/.env'):
             with self.subTest(entry=entry):
                 path = self.make_zip([('sample/SKILL.md', VALID), (entry, b'bad')])
                 self.invoke('skill', 'check', path, expected=1)
+        self.no_output()
+
+    def test_archive_raw_backslash_rejected(self):
+        # ZipInfo normalizes Windows separators during construction. Writing
+        # the malformed name directly via writestr would test a valid name
+        # on Windows. Manufacture the exact bytes in both ZIP headers instead.
+        clean = 'sample/a/b'
+        invalid = 'sample/a\\b'
+        path = self.make_zip([('sample/SKILL.md', VALID), (clean, b'bad')])
+        self.invoke('skill', 'check', path)
+        raw = path.read_bytes()
+        good_name, bad_name = clean.encode('ascii'), invalid.encode('ascii')
+        self.assertEqual(len(good_name), len(bad_name))
+        self.assertEqual(raw.count(good_name), 2)
+        self.assertNotIn(bad_name, raw)
+        malformed = raw.replace(good_name, bad_name)
+        self.assertEqual(malformed.count(bad_name), 2)
+        path.write_bytes(malformed)
+        with zipfile.ZipFile(path) as archive:
+            self.assertEqual(archive.infolist()[-1].orig_filename, invalid)
+        # Exercise the real reader on the current host, then isolate the
+        # Windows normalization branch even when running on POSIX.
+        self.invoke('skill', 'check', path, expected=1)
+        with patch.object(zipfile.os, 'sep', '\\'), patch.object(zipfile.os, 'altsep', '/'):
+            with zipfile.ZipFile(io.BytesIO(malformed)) as archive:
+                info = archive.infolist()[-1]
+                self.assertEqual(info.orig_filename, invalid)
+                self.assertEqual(info.filename, clean)
+                with self.assertRaisesRegex(ValueError, 'Unsupported ZIP entry'):
+                    zipit.archive_plan(archive)
+            with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+                self.assertEqual(len(zipit.archive_plan(archive)), 2)
+        self.assertEqual(path.read_bytes(), malformed)
         self.no_output()
 
     def test_archive_conflicting_names(self):

@@ -408,7 +408,7 @@ The portable [zipit Agent Skill v2.1.0](skills/zipit/SKILL.md) guides shell-capa
 python -m unittest discover -s tests -v
 ```
 
-Ordinary ZIP operations use only the Python standard library. The full regression suite requires the pinned AES and Skill backends; interoperability additionally needs 7-Zip. No GitHub Actions dependency. The strict release validator requires both backends and 7-Zip, runs at least 230 tests, and rejects unexpected skips. Native v1.4 acceptance is pending. On Windows:
+Ordinary ZIP operations use only the Python standard library. The full regression suite requires the pinned AES and Skill backends; interoperability additionally needs 7-Zip. No GitHub Actions dependency. The strict release validator requires both backends and 7-Zip, runs at least 231 tests, and rejects unexpected skips. Native v1.4 acceptance is pending. On Windows:
 
 ```powershell
 if (Get-Command py -ErrorAction SilentlyContinue) {
