@@ -101,7 +101,9 @@ Archive layout: one enclosing folder named for the validated Skill slug, with `S
 - Use the repaired zipit Skill v2.0.1 at commit `c33ebbc699ec94a42035449faade9a7987bc254d` as a version-pinned regression fixture. Verify that the Studio export retains required runtime files while excluding development trigger fixtures. Do not modify the pinned fixture or treat its static review result as host acceptance.
 - Test the optional dependency and normal dependency-free installations, CLI help and Agent Skill capability gating. Record local Windows evidence and package checksums. Installation, activation and behavior in each claimed host remain separate tests; no cross-host compatibility claim from a successful ZIP check. Keep Skill Studio responsible for conceptual review, behavioral evaluation and release governance.
 
-## v1.5 — Backup lifecycle management (planned)
+## v1.5 — Backup lifecycle management (development)
+
+Development branch: `release/v1.5`, based on published v1.4.0. See the [v1.5 implementation contract](docs/v1.5-spec.md).
 
 Build on the accepted v1.3 snapshot format and v1.4 milestone. Extend the backup module without automatic deletion or changes to existing immutable snapshots.
 
