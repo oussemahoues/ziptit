@@ -4,6 +4,7 @@ Use the caller's zipit core (including when run as a standalone script). No
 implicit repository discovery, destructive restore, pruning, or secret input.
 """
 import argparse
+import contextlib
 from datetime import datetime, timezone
 import hashlib
 import io
@@ -12,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import sys
 import tempfile
 import zipfile
@@ -171,13 +173,18 @@ class HashSink:
             self.stream.write(data)
 
 
-def inspect_snapshot(core, path, identity, expected_source=None):
+def inspect_snapshot(core, path, identity, expected_source=None, ledger=None):
     stamp = core.source_identity(path)
     if expected_source is not None and expected_source != stamp:
         raise ValueError(f'Snapshot changed: {path}')
     with path.open('rb') as raw:
         if core.file_identity(os.fstat(raw.fileno())) != stamp:
             raise ValueError('Snapshot changed while opening')
+        if ledger is not None:
+            end = zipfile._EndRecData(raw)
+            if not end:
+                raise zipfile.BadZipFile('Missing ZIP end record')
+            ledger.charge(central=end[zipfile._ECD_SIZE])
         with core.bounded_zip(raw) as archive:
             total, count, nodes, ratio, encrypted, _ = core.archive_summary(archive, extract=True)
             if encrypted:
@@ -186,10 +193,14 @@ def inspect_snapshot(core, path, identity, expected_source=None):
             if (not infos or infos[0].filename != MANIFEST or infos[0].file_size > MAX_MANIFEST or
                     infos[0].compress_type != zipfile.ZIP_STORED):
                 raise ValueError('Missing, oversized or non-STORE snapshot manifest')
+            if ledger is not None:
+                ledger.charge(total, max(count, nodes), infos[0].file_size, ratio=ratio)
             buf = io.BytesIO()
             core.read_entry(archive, infos[0], buf)
             raw_manifest = buf.getvalue()
             doc, mapping, logical_bytes = validate_manifest(core, raw_manifest, identity)
+            if ledger is not None:
+                ledger.charge(count=max(0, len(mapping) - max(count, nodes)))
             expected = [(MANIFEST, len(raw_manifest))] + [
                 (PREFIX + p, mapping[p]['size']) for p in doc['payload']]
             if [(i.filename, i.file_size) for i in infos] != expected:
@@ -207,6 +218,20 @@ def confirm_work(core, guard, total, entries, ratio, detail):
     if total >= core.LARGE_BYTES or entries >= core.LARGE_ENTRIES or ratio >= core.LARGE_RATIO:
         guard.confirm(f'Large backup/restore work: {core.human_size(total)}, {entries:,} entries, '
                       f'max expansion ratio {ratio:.1f}:1. {detail}')
+
+
+def validate_transition(record, previous, baseline):
+    doc, mapping = record['doc'], record['mapping']
+    before = previous['mapping'] if previous is not None else {}
+    if previous is not None and (doc['parent'] != previous['id'] or doc['baseline'] != baseline['id'] or
+                                 doc['scope'] != baseline['doc']['scope']):
+        raise ValueError('Snapshot chain has incompatible scope or predecessor/baseline identity')
+    if previous is None and (doc['parent'] is not None or doc['baseline'] is not None):
+        raise ValueError('Expected an independent baseline')
+    if (doc['payload'], doc['deleted']) != delta(before, mapping):
+        raise ValueError('Snapshot delta does not match predecessor')
+    if previous is not None and before == mapping:
+        raise ValueError('Unexpected empty incremental snapshot')
 
 
 def chain(core, path, guard):
@@ -233,20 +258,13 @@ def chain(core, path, guard):
         reverse.append(record)
         identity = record['doc']['parent']
     records = list(reversed(reverse))
-    before, origins = {}, {}
+    origins = {}
     for i, record in enumerate(records):
         doc, mapping = record['doc'], record['mapping']
-        if i and (doc['parent'] != records[i-1]['id'] or doc['baseline'] != records[0]['id'] or
-                  doc['scope'] != records[0]['doc']['scope']):
-            raise ValueError('Snapshot chain has incompatible scope or predecessor/baseline identity')
-        if (doc['payload'], doc['deleted']) != delta(before, mapping):
-            raise ValueError('Snapshot delta does not match predecessor')
-        if i and before == mapping:
-            raise ValueError('Unexpected empty incremental snapshot')
+        validate_transition(record, records[i - 1] if i else None, records[0])
         origins = {p: r for p, r in origins.items() if p in mapping and mapping[p]['kind'] == 'file'}
         for p in doc['payload']:
             origins[p] = record
-        before = mapping
     budget = core.ReadBudget()
     for record in records:
         verify_payload(core, record, budget)
@@ -503,9 +521,401 @@ def restore(core, args, guard):
     return 0
 
 
+LIFECYCLE = ('list', 'check', 'diff', 'consolidate')
+
+
+class LifecycleStop(ValueError):
+    """Invocation-wide refusal, never a per-snapshot listing error."""
+
+
+def lifecycle_path(value, category):
+    path = Path(value).expanduser().absolute()
+    if '..' in path.parts:
+        raise ValueError('Select a path without parent-directory components')
+    current = Path(path.anchor)
+    for part in (*path.parts[1:], None):
+        info = current.lstat()
+        if (stat.S_ISLNK(info.st_mode) or getattr(info, 'st_reparse_tag', 0) or
+                getattr(info, 'st_file_attributes', 0) & 0x400):
+            raise ValueError('Symbolic link or reparse point: ' + ascii(str(current)))
+        expected = category if part is None else 'dir'
+        if not (stat.S_ISDIR(info.st_mode) if expected == 'dir' else stat.S_ISREG(info.st_mode)):
+            raise ValueError('Expected regular ' + expected + ': ' + ascii(str(current)))
+        if part is not None:
+            current /= part
+    resolved = path.resolve(strict=True)
+    if resolved != path or (category == 'file' and resolved.name != path.name):
+        raise ValueError('Selected path differs from its resolved path')
+    return resolved
+
+
+def frame_output(path):
+    value = str(path)
+    if any(ord(c) < 32 or ord(c) == 127 or c in '\x85\u2028\u2029' for c in value):
+        raise ValueError('Output path cannot be safely framed')
+    value.encode(getattr(sys.stdout, 'encoding', None) or 'utf-8')
+
+
+class LifecycleLedger:
+    """Bound distinct archive attempts, cached metadata and aggregate work."""
+    def __init__(self, core, guard):
+        self.core, self.guard = core, guard
+        self.total = self.count = self.manifests = self.central = self.scanned = 0
+        self.records, self.errors, self.valid, self.transition_errors = {}, {}, {}, {}
+        self.attempted, self.verified = set(), set()
+        self.budget = core.ReadBudget()
+        self.allowed = None
+
+    def limits(self, total=0, count=0, manifests=0, central=0, ratio=0):
+        if self.manifests + manifests > MAX_CHAIN_MANIFESTS:
+            raise LifecycleStop('Hard aggregate lifecycle manifest limit exceeded')
+        if self.central + central > self.core.MAX_CENTRAL_BYTES or central < 0:
+            raise LifecycleStop('Hard aggregate lifecycle central directory limit exceeded')
+        try:
+            confirm_work(self.core, self.guard, self.total + total, self.count + count,
+                         ratio, 'Validate explicitly selected snapshot data.')
+        except ValueError as exc:
+            raise LifecycleStop(str(exc)) from None
+
+    def charge(self, total=0, count=0, manifests=0, central=0, ratio=0):
+        self.limits(total, count, manifests, central, ratio)
+        self.total += total
+        self.count += count
+        self.manifests += manifests
+        self.central += central
+
+    def scan(self, repository):
+        self.guard.before_scan([repository], repository)
+        with os.scandir(repository) as entries:
+            for entry in entries:
+                self.core.desktop.checkpoint()
+                self.scanned += 1
+                self.core.enforce_read_limits(0, self.scanned)
+                self.guard.during_scan(0, self.scanned, repository)
+                yield entry.name
+
+    def load(self, path):
+        if path in self.records:
+            return self.records[path]
+        if path in self.errors:
+            missing, message = self.errors[path]
+            raise (FileNotFoundError if missing else ValueError)(message)
+        self.attempted.add(path)
+        if len(self.attempted) > self.core.MAX_BATCH_ARCHIVES:
+            raise LifecycleStop('Hard lifecycle archive count exceeded')
+        try:
+            identity = snapshot_id(path)
+            if self.allowed is not None and path not in self.allowed:
+                raise FileNotFoundError('Missing predecessor: ' + ascii(path.name))
+            selected = lifecycle_path(path, 'file')
+            if selected.name != filename(identity):
+                raise ValueError('Snapshot filename differs from identity')
+            record = inspect_snapshot(self.core, selected, identity, ledger=self)
+        except (LifecycleStop, self.core.ResourceLimitError, self.core.OperationCancelled):
+            raise
+        except (OSError, ValueError, zipfile.BadZipFile, RuntimeError, OverflowError) as exc:
+            self.errors[path] = (isinstance(exc, FileNotFoundError), str(exc))
+            raise
+        self.records[path] = record
+        return record
+
+    def resolve(self, path):
+        reverse, seen = [], set()
+        current = path
+        while current is not None:
+            if current in seen or len(reverse) >= MAX_CHAIN:
+                raise LifecycleStop('Snapshot cycle or hard chain-length limit exceeded')
+            seen.add(current)
+            record = self.load(current)
+            reverse.append(record)
+            parent = record['doc']['parent']
+            current = path.parent / filename(parent) if parent is not None else None
+        records = list(reversed(reverse))
+        for i, record in enumerate(records):
+            key = record['path']
+            if key in self.transition_errors:
+                raise ValueError(self.transition_errors[key])
+            if key not in self.valid:
+                try:
+                    validate_transition(record, records[i - 1] if i else None, records[0])
+                except ValueError as exc:
+                    self.transition_errors[key] = str(exc)
+                    raise
+                self.valid[key] = i + 1
+        return records
+
+    def verify(self, records):
+        for record in records:
+            path = record['path']
+            if path not in self.verified:
+                lifecycle_path(path, 'file')
+                verify_payload(self.core, record, self.budget)
+                self.verified.add(path)
+
+    def recheck(self):
+        for record in self.records.values():
+            lifecycle_path(record['path'], 'file')
+            self.core.check_source(record['path'], record['stamp'])
+
+
+def list_snapshots(core, ledger, repository, stream):
+    repository = lifecycle_path(repository, 'dir')
+    stamp = core.file_identity(repository.lstat())
+    paths = []
+    for name in ledger.scan(repository):
+        if name.casefold().startswith('snapshot-') and name.casefold().endswith('.zip'):
+            paths.append(repository / name)
+            if len(paths) > core.MAX_BATCH_ARCHIVES:
+                raise LifecycleStop('Hard lifecycle archive count exceeded')
+    ledger.allowed = set(paths)
+    rows, invalid = [], 0
+    for path in sorted(paths, key=lambda p: p.name):
+        try:
+            records = ledger.resolve(path)
+            rec = records[-1]
+            doc = rec['doc']
+            rows.append('METADATA_VALID {} | UTC={} | parent={} | baseline={} | depth={} | entries={} | bytes={}'.format(
+                rec['id'], ascii(doc['created_utc']), doc['parent'], doc['baseline'] or rec['id'],
+                len(records), len(rec['mapping']), rec['logical_bytes']))
+        except (LifecycleStop, core.ResourceLimitError, core.OperationCancelled):
+            raise
+        except (OSError, ValueError, zipfile.BadZipFile, RuntimeError, OverflowError) as exc:
+            invalid += 1
+            status = 'INCOMPLETE' if isinstance(exc, FileNotFoundError) else 'INVALID'
+            rows.append(status + ' ' + ascii(path.name) + ': ' + ascii(str(exc)))
+    ledger.recheck()
+    lifecycle_path(repository, 'dir')
+    if core.file_identity(repository.lstat()) != stamp:
+        raise ValueError('Repository changed during listing')
+    print('Metadata only; file payload hashes NOT VERIFIED.', file=stream)
+    for row in rows:
+        print(row, file=stream)
+    print('Snapshots: {} | Metadata-valid: {} | Invalid/incomplete: {}'.format(
+        len(paths), len(paths) - invalid, invalid), file=stream)
+    return int(bool(invalid))
+
+
+def report_diff(before, after, stream):
+    counts = dict(ADDED=0, MODIFIED=0, REMOVED=0, UNCHANGED=0)
+    for path in sorted(set(before) | set(after)):
+        if path not in before:
+            state = 'ADDED'
+        elif path not in after:
+            state = 'REMOVED'
+        elif before[path] != after[path]:
+            state = 'MODIFIED'
+        else:
+            state = 'UNCHANGED'
+        counts[state] += 1
+        if state != 'UNCHANGED':
+            print(state + ' ' + ascii(path), file=stream)
+    print(' | '.join('{}: {}'.format(k, v) for k, v in counts.items()), file=stream)
+
+
+def full_origins(records):
+    origins = {}
+    for record in records:
+        mapping = record['mapping']
+        origins = {p: r for p, r in origins.items() if p in mapping and mapping[p]['kind'] == 'file'}
+        for p in record['doc']['payload']:
+            origins[p] = record
+    return origins
+
+
+def consolidate(core, ledger, records, args, saved):
+    repository = lifecycle_path(args.to, 'dir')
+    ledger.guard.before_scan([repository], repository)
+    parent_stamp = core.source_identity(repository)
+    selected = records[-1]
+    mapping = selected['mapping']
+    origins = full_origins(records)
+    payload = sorted(origins)
+    doc = dict(schema=SCHEMA, created_utc=datetime.now(timezone.utc).isoformat(),
+               scope=selected['doc']['scope'], parent=None, baseline=None,
+               entries=[mapping[p] for p in sorted(mapping)], payload=payload, deleted=[])
+    manifest = canonical(doc)
+    identity = digest(manifest)
+    validate_manifest(core, manifest, identity)
+    target = repository / filename(identity)
+    frame_output(target)
+    new_size = len(manifest) + selected['logical_bytes']
+    new_count = max(len(mapping), 1 + len(payload) + len({a for p in payload for a in parents(p)}))
+    central = 46 + len(MANIFEST) + 28 + sum(46 + len((PREFIX + p).encode('utf-8')) + 28 for p in payload)
+    ledger.limits(new_size, new_count, len(manifest), central)
+    ledger.recheck()
+    if args.dry_run:
+        print('Would consolidate {} into {} (ID assigned at execution)'.format(selected['id'], ascii(str(repository))))
+        print('Full independent baseline: {} entries, {} files, {} bytes'.format(len(mapping), len(payload), selected['logical_bytes']))
+        return 0
+    if core.exists(target):
+        raise ValueError('Snapshot already exists; no overwrite')
+    overhead = sum(256 + 2 * len((PREFIX + p).encode('utf-8')) for p in payload)
+    if new_size + overhead + max(1024 * 1024, new_size // 100) > shutil.disk_usage(repository).free:
+        raise OSError('Not enough free space for estimated consolidation stage')
+    warned = 0
+    for name in ledger.scan(repository):
+        if core.staging_name(name) and warned < 3:
+            print('Existing stage (do not remove blindly): ' + ascii(name), file=sys.stderr)
+            warned += 1
+    stage = None
+    owned = None
+    try:
+        lifecycle_path(repository, 'dir')
+        core.check_source(repository, parent_stamp)
+        with tempfile.NamedTemporaryFile(mode='w+b', prefix='.zipit-stage-', suffix='.partial',
+                                         dir=repository, delete=False) as raw:
+            stage = Path(raw.name)
+            info = os.fstat(raw.fileno())
+            owned = (info.st_dev, info.st_ino)
+            with contextlib.ExitStack() as stack:
+                opened = {}
+                streams = {}
+                central_read = 0
+                budget = core.ReadBudget()
+                needed = {r['path'] for r in origins.values()}
+                for record in records:
+                    if record['path'] not in needed:
+                        continue
+                    path = record['path']
+                    lifecycle_path(path, 'file')
+                    core.check_source(path, record['stamp'])
+                    source = stack.enter_context(path.open('rb'))
+                    if core.file_identity(os.fstat(source.fileno())) != record['stamp']:
+                        raise ValueError('Snapshot changed before consolidation read')
+                    end = zipfile._EndRecData(source)
+                    if not end or end[zipfile._ECD_SIZE] < 0:
+                        raise ValueError('Invalid source central directory')
+                    central_read += end[zipfile._ECD_SIZE]
+                    if central_read > core.MAX_CENTRAL_BYTES:
+                        raise LifecycleStop('Hard aggregate open central directory limit exceeded')
+                    archive = stack.enter_context(core.bounded_zip(source))
+                    buf = io.BytesIO()
+                    mi = archive.getinfo(MANIFEST)
+                    if mi.file_size != record['manifest_bytes']:
+                        raise ValueError('Source manifest size changed')
+                    core.read_entry(archive, mi, buf, budget=budget)
+                    if digest(buf.getvalue()) != record['id']:
+                        raise ValueError('Source manifest changed')
+                    opened[path], streams[path] = archive, source
+                with zipfile.ZipFile(raw, 'w', compression=zipfile.ZIP_DEFLATED,
+                                     compresslevel=args.level, allowZip64=True) as out:
+                    out.writestr(MANIFEST, manifest, compress_type=zipfile.ZIP_STORED)
+                    for p in payload:
+                        origin = origins[p]
+                        archive = opened[origin['path']]
+                        item = mapping[p]
+                        member = archive.getinfo(PREFIX + p)
+                        if member.file_size != item['size']:
+                            raise ValueError('Source payload size changed')
+                        entry = zipfile.ZipInfo(PREFIX + p)
+                        entry.file_size = item['size']
+                        entry.compress_type = zipfile.ZIP_DEFLATED
+                        entry._compresslevel = args.level
+                        with out.open(entry, 'w', force_zip64=entry.file_size >= (1 << 31) - 1) as dest:
+                            sink = HashSink(dest)
+                            core.read_entry(archive, member, sink, budget=budget)
+                        if sink.hash.hexdigest() != item['sha256']:
+                            raise ValueError('Source payload changed: ' + ascii(p))
+                for record in records:
+                    if record['path'] in streams and core.file_identity(os.fstat(streams[record['path']].fileno())) != record['stamp']:
+                        raise ValueError('Snapshot changed during consolidation read')
+            raw.flush()
+            os.fsync(raw.fileno())
+        lifecycle_path(stage, 'file')
+        staged = inspect_snapshot(core, stage, identity, ledger=ledger)
+        if staged['doc'] != doc or staged['mapping'] != mapping:
+            raise ValueError('Consolidated snapshot differs from selected logical state')
+        validate_transition(staged, None, staged)
+        verify_payload(core, staged, core.ReadBudget())
+        ledger.recheck()
+        lifecycle_path(repository, 'dir')
+        core.check_source(repository, parent_stamp)
+        lifecycle_path(stage, 'file')
+        core.check_source(stage, staged['stamp'])
+        if core.load_settings() != saved:
+            raise ValueError('Settings changed during consolidation')
+        core.desktop.checkpoint('Publishing verified independent baseline')
+        core.publish_noreplace(stage, target)
+        stage = None
+    finally:
+        if stage is not None:
+            try:
+                lifecycle_path(repository, 'dir')
+                core.check_source(repository, parent_stamp)
+                info = stage.lstat()
+                if (not stat.S_ISREG(info.st_mode) or not info.st_ino or
+                        (info.st_dev, info.st_ino) != owned or getattr(info, 'st_reparse_tag', 0) or
+                        getattr(info, 'st_file_attributes', 0) & 0x400):
+                    raise ValueError('Stage identity changed; preserve for inspection')
+                core.cleanup_stage(stage)
+            except FileNotFoundError:
+                pass
+            except (OSError, ValueError) as exc:
+                print('Consolidation cleanup blocked: ' + ascii(str(exc)), file=sys.stderr)
+    print(target if args.quiet else 'Created verified independent baseline: ' + ascii(str(target)))
+    return 0
+
+
+def lifecycle_command(core, operation, argv, confirmation_prompt):
+    parser = argparse.ArgumentParser(prog='zipit backup ' + operation)
+    parser.add_argument('repository' if operation == 'list' else 'snapshot')
+    if operation == 'diff':
+        parser.add_argument('after')
+    if operation == 'consolidate':
+        parser.add_argument('--to', required=True, metavar='DIRECTORY')
+        parser.add_argument('--level', type=int, choices=range(10))
+        parser.add_argument('--dry-run', action='store_true')
+        parser.add_argument('--no-encrypt', action='store_true')
+    parser.add_argument('--confirm-large', action='store_true')
+    quiet = parser.add_mutually_exclusive_group()
+    quiet.add_argument('-q', '--quiet', action='store_true', default=None)
+    quiet.add_argument('--no-quiet', dest='quiet', action='store_false', default=None)
+    args = parser.parse_args(argv)
+    try:
+        saved = core.load_settings()
+        if args.quiet is None:
+            args.quiet = saved.get('quiet', core.DEFAULTS['quiet'])
+        stream = sys.stderr if args.quiet else sys.stdout
+        if operation == 'consolidate':
+            if saved.get('encrypt', False) and not args.no_encrypt:
+                raise ValueError('Backup chains are plaintext; explicit --no-encrypt required by saved encryption preference')
+            if args.level is None:
+                args.level = saved.get('level', core.DEFAULTS['level'])
+            print('Backup snapshots are plaintext; manifests expose paths and content hashes.', file=sys.stderr)
+        ledger = LifecycleLedger(core, core.ArchiveScopeGuard(args.confirm_large, confirmation_prompt))
+        if operation == 'list':
+            return list_snapshots(core, ledger, args.repository, stream)
+        selected = lifecycle_path(args.snapshot, 'file')
+        other = lifecycle_path(args.after, 'file') if operation == 'diff' else None
+        if operation == 'consolidate':
+            lifecycle_path(args.to, 'dir')
+        records = ledger.resolve(selected)
+        after = ledger.resolve(other) if other is not None else None
+        ledger.verify(records)
+        if after is not None:
+            ledger.verify(after)
+            if records[-1]['doc']['scope'] != after[-1]['doc']['scope']:
+                raise ValueError('Snapshot source/filter scopes differ')
+        ledger.recheck()
+        if operation == 'consolidate':
+            return consolidate(core, ledger, records, args, saved)
+        if operation == 'diff':
+            print('Verified snapshot states: {} -> {}'.format(records[-1]['id'], after[-1]['id']), file=stream)
+            report_diff(records[-1]['mapping'], after[-1]['mapping'], stream)
+        else:
+            print('Verified snapshot: {} | Chain: {} archives | Entries: {} | Bytes: {}'.format(
+                records[-1]['id'], len(records), len(records[-1]['mapping']), records[-1]['logical_bytes']), file=stream)
+        return 0
+    except (Exception, KeyboardInterrupt) as exc:
+        print('zipit: ' + ascii(str(exc) or 'Interrupted'), file=sys.stderr)
+        return 1
+
+
 def command(core, mode, argv, confirmation_prompt=None):
+    if mode == 'backup' and argv and argv[0] in LIFECYCLE:
+        return lifecycle_command(core, argv[0], argv[1:], confirmation_prompt)
     parser = argparse.ArgumentParser(prog='zipit ' + mode,
-        description='Create a verified plaintext backup snapshot.' if mode == 'backup' else
+        description='Create a verified plaintext backup snapshot. Lifecycle: backup list/check/diff/consolidate --help. Use ./NAME for literal reserved source names.' if mode == 'backup' else
                     'Validate a snapshot chain and restore its contents into a new directory.')
     if mode == 'backup':
         parser.add_argument('source', help='One directory, explicit path')

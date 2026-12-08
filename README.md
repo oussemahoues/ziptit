@@ -1,6 +1,6 @@
 # zipit
 
-A small ZIP companion for everyday packaging, inspection and extraction, with optional AES password protection. Version 1.4.0 adds Agent Skill validation and verified packaging for the Standard and Studio profiles. Accepted release scope: Windows local NTFS and isolated pip installation (base, Skill, encryption and combined extras). Strict Windows regression passed (231 tests, 229 passed, two permitted symlink skips), as did eight independent portable Skill cases. Native manual Windows installation, native Linux/macOS, additional network storage and host-specific packaging profiles are outside the accepted scope. See [validation record](docs/v1.4-validation.md) and [implementation contract](docs/v1.4-spec.md). ChatGPT is a development/evaluation environment, not a supported consumer host.
+A small ZIP companion for everyday packaging, inspection and extraction, with optional AES password protection. The v1.5.0 development candidate adds backup lifecycle listing, checking, comparison and independent consolidation while preserving schema-1 snapshots. Published v1.4.0 provides Standard and Studio Agent Skill packaging; its accepted scope is Windows local NTFS and isolated pip installation (base, Skill, encryption and combined extras), with 231 strict native tests (229 passed, two permitted skips) and eight independent portable Skill cases. Native v1.5 acceptance and publication remain pending. See [v1.5 implementation contract](docs/v1.5-spec.md), [v1.5 development evidence](docs/v1.5-validation.md) and [v1.4 acceptance record](docs/v1.4-validation.md). ChatGPT is a development/evaluation environment, not a supported consumer host.
 
 ## Install
 
@@ -111,6 +111,10 @@ zipit [paths ...] [options]
 | `zipit doctor` | Read-only installation, PATH, settings, AES and Explorer diagnostics. |
 | `zipit backup Project --to Backups` | Create a complete, verified plaintext backup snapshot. |
 | `zipit backup Project --to Backups --previous SNAPSHOT` | Extend the specified backup chain. |
+| `zipit backup list Backups` | Inspect snapshot metadata and chain structure; no payload integrity claim. |
+| `zipit backup check SNAPSHOT` | Fully verify selected snapshot and all predecessors. |
+| `zipit backup diff BEFORE AFTER` | Verify and compare two same-scope logical states. |
+| `zipit backup consolidate SNAPSHOT --to Backups` | Publish a verified independent full baseline. |
 | `zipit restore SNAPSHOT -o Restored` | Restore a verified snapshot chain into a new directory. |
 | `zipit --version` | Show installed version. |
 | `zipit --help` or `zipit -h` | Show all options. |
@@ -293,7 +297,7 @@ zipit Project --exclude-from .zipitignore --exclude '*.bak' --verify
 
 ## Incremental backup and restore (v1.3+)
 
-**This is a manual, local, plaintext file-content backup, not a system image or a filesystem snapshot.** Backup archives and their manifests disclose file data, filenames, absolute source paths, filters and content hashes. Encrypted backup chains are not supported. Ordinary `zipit --encrypt` remains available for independent encrypted ZIPs. If the saved encryption preference is enabled, `backup` refuses unless the caller explicitly authorizes plaintext using `--no-encrypt`; this override never changes saved settings. Do not use plaintext backups for information requiring encryption unless suitable protected storage is independently established and authorized.
+**This is a manual, local, plaintext file-content backup, not a system image or a filesystem snapshot.** Backup archives and their manifests disclose file data, filenames, absolute source paths, filters and content hashes. Encrypted backup chains are not supported. Ordinary `zipit --encrypt` remains available for independent encrypted ZIPs. If the saved encryption preference is enabled, backup creation and consolidation refuse unless the caller explicitly authorizes plaintext using `--no-encrypt`; this override never changes saved settings. Do not use plaintext backups for information requiring encryption unless suitable protected storage is independently established and authorized.
 
 ### Create and extend a chain
 
@@ -318,6 +322,26 @@ Without `--previous`, create a new complete baseline. With `--previous`, validat
 ### Restore safely
 
 Use `zipit restore SNAPSHOT -o NEW_DIRECTORY`, not ordinary `--extract`: the ordinary extractor exposes snapshot internals, not the reconstructed tree. The output must not exist, its parent must exist, and it must be outside the repository. Every ancestor must retain its original filename beside the selected snapshot. The tool validates all manifests, predecessor relationships, payload paths, ZIP streams and content hashes, including data superseded by later increments. It reconstructs the selected full tree from the most recent verified payload for each file in a sibling staging directory. Deleted paths are simply absent from the new tree; the source, old backups and existing destinations are never deleted or overwritten. Only after successful verification is the completed directory published without replacing another writer's output. The ordinary no-clobber filesystem restrictions still apply. Use `--dry-run` for a read-only chain verification; it is not a promise about future free space. Independently inspect restored files and retain at least one verified full baseline.
+
+### Inspect and consolidate snapshots (v1.5 development candidate)
+
+Use the explicitly selected repository and snapshot paths; there is no implicit latest selection. In the preceding PowerShell example, `$baseline` and `$latest` are exact paths returned by successful backup creation.
+
+```powershell
+zipit backup list 'E:\Backups\Project'
+zipit backup check $latest
+zipit backup diff $baseline $latest
+zipit backup consolidate $latest --to 'E:\Backups\Project' --dry-run
+$consolidated = zipit backup consolidate $latest --to 'E:\Backups\Project' --quiet
+if ($LASTEXITCODE -ne 0) { throw 'Consolidation failed' }
+zipit backup check $consolidated
+```
+
+`list` scans one directory, checks snapshot-shaped filenames, manifests, member inventories and chain transitions, and reports `METADATA_VALID`, `INVALID` or `INCOMPLETE`. It does **not** verify file payload hashes. `check` reads and verifies every predecessor, including obsolete payloads. `diff` verifies both complete chains, requires identical stored source/filter scope, reports added, modified and removed paths plus unchanged counts, and treats renames as removal/addition. Differences are not errors. All three are read-only; with `--quiet` their reports go to stderr, not a new output path. Invalid/incomplete listings exit 1; successful inspection or preview exits 0.
+
+Consolidation streams the verified selected logical state directly into a unique sibling ZIP stage, without consulting the original source tree or creating a temporary restored directory. Its schema-1 manifest has no parent or baseline reference and stores all current file payloads. The result is independently restorable; original snapshots are not changed or pruned. The destination repository must already exist; select it explicitly. Saved encryption must be compatible with plaintext or explicitly overridden using `--no-encrypt`. The command accepts `--level`, `--dry-run`, `--confirm-large` and quiet controls. Preview verifies the input chain, but assigns the output ID at execution. Do not treat a preview as an immutable source freeze. Quiet successful publication returns one absolute snapshot path. Recheck/restore the new baseline independently before relying on it.
+
+The new commands refuse redirected paths and parent-directory components. Each invocation shares bounded metadata and verification work across distinct archives, including branches: at most 1024 unique archive attempts, 250,000 directory entries enumerated, 100 GiB declared archive bytes, 250,000 entries/nodes, 32 MiB aggregate manifests and 64 MiB aggregate central directories, with the existing per-chain/per-archive caps. Consolidation additionally charges the new baseline against the aggregate work budget and verifies it before no-overwrite publication. Keep sources and repositories quiescent; checks do not defend against hostile concurrent writers. Large-work consent does not override hard limits. For a literal source directory named `list`, `check`, `diff` or `consolidate`, use `./NAME` or an absolute path with the original backup command.
 
 ### Format, safety and limits
 
@@ -413,7 +437,7 @@ Creation uses WinZip AES-256 AE-2. **File names and ZIP metadata remain visible.
 
 ## Agent integration
 
-The portable [zipit Agent Skill v2.1.0](skills/zipit/SKILL.md) guides shell-capable agents in using the installed CLI, including the v1.4 Standard/Studio namespace. It preserves version-aware capability negotiation, authorization, confidentiality and truthful result framing. It adds the MIT notice and a dedicated Skill packaging reference. Export it with `zipit skill pack ./skills/zipit --profile studio --format zip`; select a fresh destination outside the source, confirm plaintext intent and inspect the preview first. The development trigger fixture is excluded by Studio. The historical v2.0.1 source is preserved byte-for-byte in [tests/fixtures/zipit-v2.0.1/zipit](tests/fixtures/zipit-v2.0.1/zipit) and the original review commit. Earlier independent Antigravity evidence applies to v2.0.1 only. Version 2.1.0 passed structural checks, self-packaging, targeted development CLI checks and all eight independent explicit-application cases in the supplied Antigravity Windows report. These cases include actual operations and observed refusal/plan-change decisions; automatic activation is not established. The Skill does not grant shell/filesystem access, install itself, or prove host import or activation. ChatGPT consumer integration and host-specific packaging profiles remain deferred. See [v1.4 validation](docs/v1.4-validation.md).
+The portable [zipit Agent Skill v2.1.0](skills/zipit/SKILL.md) guides shell-capable agents in using the installed CLI, including the v1.4 Standard/Studio namespace. It preserves version-aware capability negotiation, authorization, confidentiality and truthful result framing. It adds the MIT notice and a dedicated Skill packaging reference. Export it with `zipit skill pack ./skills/zipit --profile studio --format zip`; select a fresh destination outside the source, confirm plaintext intent and inspect the preview first. The development trigger fixture is excluded by Studio. The historical v2.0.1 source is preserved byte-for-byte in [tests/fixtures/zipit-v2.0.1/zipit](tests/fixtures/zipit-v2.0.1/zipit) and the original review commit. Earlier independent Antigravity evidence applies to v2.0.1 only. The retained v2.1.0 guidance covers the v1.4 contract, not the new lifecycle namespace; v2.2.0 guidance and independent acceptance remain a separate work package. Version 2.1.0 passed structural checks, self-packaging, targeted development CLI checks and all eight independent explicit-application cases in the supplied Antigravity Windows report. These cases include actual operations and observed refusal/plan-change decisions; automatic activation is not established. The Skill does not grant shell/filesystem access, install itself, or prove host import or activation. ChatGPT consumer integration and host-specific packaging profiles remain deferred. See [v1.4 validation](docs/v1.4-validation.md).
 
 ## Development
 
@@ -421,7 +445,7 @@ The portable [zipit Agent Skill v2.1.0](skills/zipit/SKILL.md) guides shell-capa
 python -m unittest discover -s tests -v
 ```
 
-Ordinary ZIP operations use only the Python standard library. The full regression suite requires the pinned AES and Skill backends; interoperability additionally needs 7-Zip. No GitHub Actions dependency. The strict release validator requires both backends and 7-Zip, runs at least 231 tests, and rejects unexpected skips. The corrected v1.4 strict Windows suite passed with two permitted symlink-privilege skips; manual installer acceptance is explicitly deferred. On Windows:
+Ordinary ZIP operations use only the Python standard library. The full regression suite requires the pinned AES and Skill backends; interoperability additionally needs 7-Zip. No GitHub Actions dependency. The strict release validator requires both backends and 7-Zip, runs at least 255 tests, and rejects unexpected skips. The v1.5 development regression passed all 242 runnable tests with 13 environment-dependent skips; the strict native Windows gate has not been run. The previous v1.4 strict Windows and manual-installer scope evidence remains historical. On Windows:
 
 ```powershell
 if (Get-Command py -ErrorAction SilentlyContinue) {

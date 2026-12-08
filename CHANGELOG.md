@@ -2,6 +2,13 @@
 
 Distribution/repository name: `ziptit`. Installed command: `zipit`.
 
+## 1.5.0 — development candidate
+
+- Implement explicit backup list, check, diff and consolidate operations while preserving schema-1 snapshots. List is metadata-only; full check verifies every payload including superseded data. Diff requires identical stored scope and compares full logical entries, not timestamps. Consolidation streams an independent full baseline and never prunes existing archives.
+- Bound aggregate directory enumeration, archive attempts, manifests, central metadata, declared payloads and actual verification passes; share metadata/verification work across common predecessors. Reject redirected paths, saved encryption without explicit plaintext authorization, unsafe stages and concurrent output collisions. Preserve the original backup/restore interface apart from documented first-token lifecycle command names (use ./NAME or absolute paths for literal source directories).
+- Add 24 tests, update the inherited version assertion and require at least 255 tests at the strict gate. Full development run: 242 passed, zero failures, 13 environment skips. Released v1.4 created the source chain and independently restored the v1.5 consolidated archive with original predecessors absent. Private wheel/sdist/rebuilt wheel and dependency-free installed smoke verified.
+- Native Windows strict acceptance and fresh installation combinations remain pending. The retained Skill v2.1.0 is unchanged; the planned v2.2.0 guidance and independent behavioral campaign remain separate. Stable v1.4.0 remains unchanged. See [v1.5 evidence](docs/v1.5-validation.md).
+
 ## 1.4.0
 
 - Add Standard and Studio Agent Skill source/archive validation, dry-run member inventory and verified `.skill`/ZIP packaging.

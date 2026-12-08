@@ -38,6 +38,7 @@ def main():
     allowed = {
         'test_zipit.ZipitTests.test_symlink_rejected': 'symlinks unavailable',
         'test_skill.SkillOperations.test_symlink_and_ancestor_redirect': 'symlinks unavailable',
+        'test_v15.LifecycleTests.test_lifecycle_refuses_redirected_ancestor': 'symlinks unavailable',
     }
     if sys.platform != 'win32':
         allowed['test_skill.SkillOperations.test_windows_junction_refusal'] = 'native Windows junction test'
@@ -47,7 +48,7 @@ def main():
         if allowed.get(test.id()) != reason:
             unexpected.append(test.id())
         print(f'SKIP: {test.id()} ({reason})', file=sys.stderr)
-    if unexpected or not result.wasSuccessful() or result.testsRun < 231:
+    if unexpected or not result.wasSuccessful() or result.testsRun < 255:
         print('LOCAL RELEASE GATE FAILED', file=sys.stderr)
         return 1
     print('LOCAL RELEASE GATE PASSED for this host; desktop and other-platform checks remain separate.')

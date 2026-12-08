@@ -27,7 +27,7 @@ import zlib
 import zipit_desktop as desktop
 from zipit_desktop import OperationCancelled, copy_files
 
-VERSION = '1.4.0'
+VERSION = '1.5.0'
 AES_BACKEND_VERSION = '0.4.0'
 LARGE_BYTES = 5 * 1024 ** 3
 LARGE_ENTRIES = 50_000
@@ -1334,7 +1334,7 @@ def main(argv=None, *, password_prompt=None, confirmation_prompt=None):
                     '  zipit --extract a.zip b.zip Unpack into new folders\n'
                     '  zipit settings              Inspect saved preferences\n'
                     '  zipit doctor                Diagnose the installation\n'
-                    '  zipit backup --help         Create incremental snapshots\n'
+                    '  zipit backup --help         Create or inspect incremental snapshots\n'
                     '  zipit restore --help        Restore a verified snapshot\n'
                     '  zipit skill --help          Check or package an Agent Skill',
         epilog='Windows Explorer: zipit explorer install. Paths named settings, explorer, doctor, backup, restore or skill: prefix ./ or use an absolute path.')

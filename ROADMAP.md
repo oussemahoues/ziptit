@@ -16,9 +16,9 @@ Released on `main` at commit `61c564e9cb60195e05e8952f8e61a72ab6d866da`. Include
 | v1.2.0 | Historical candidate on `release/v1.2` | Inherited P1/P2 coverage passed on repaired v1.3; standalone v1.2 not separately approved. |
 | v1.3.0 | Published previous release | Integrated Windows regression 163/163, owner-accepted local NTFS field scope, portable Skill behavior and inspected distribution notice checks complete. |
 | Agent Skill v2.0.1 | Behavior accepted within tested explicit-application scope | Static review, 21 development sandbox checks and 9/9 independent Antigravity cases passed. ChatGPT consumer import and activation deferred by owner. Skill version is independent of CLI version. |
-| v1.4.0 | Technically accepted within owner-approved scope | Standard and Studio; strict Windows gate passed (231 total, 229 passed, two permitted skips), four pip installation combinations, independent Skill behavior and final distribution checks passed. Native manual installer acceptance deferred; publication requires separate approval. |
+| v1.4.0 | Published stable | Standard and Studio; strict Windows gate passed (231 total, 229 passed, two permitted skips), four pip installation combinations, independent Skill behavior and final distribution checks passed. Native manual installer acceptance explicitly deferred. Published at the authorized v1.4.0 tag. |
 | Agent Skill v2.1.0 | Behavior accepted within tested explicit-application scope | Updated v1.4 guidance, licensed self-export, 8/8 development cases and 8/8 independent explicit-application cases on unchanged source. Historical v2.0.1 fixture preserved. |
-| v1.5.0 | Planned | Backup lifecycle inspection and consolidation. |
+| v1.5.0 | Development candidate | List/check/diff and independent consolidation implemented; 255 tests, 242 passed, 13 environment skips; cross-version schema-1 restore and private builds verified. Portable Skill revision and native acceptance pending. |
 | v1.6.0 | Planned | Encrypted incremental backup and restore. |
 
 The owner accepted v1.4 Windows local NTFS and validated isolated pip installation scope, and explicitly deferred native manual installer acceptance. All applicable technical gates are complete. Preserve the verified distribution artifacts and obtain approval of the exact release commit before promotion/tag. Git refs and releases establish publication state; keep the previous stable v1.3.0 tag and historical branches unchanged. Additional network storage and native Linux/macOS remain deferred. No hosted CI dependency.
@@ -103,14 +103,14 @@ Archive layout: one enclosing folder named for the validated Skill slug, with `S
 
 ## v1.5 — Backup lifecycle management (development)
 
-Development branch: `release/v1.5`, based on published v1.4.0. See the [v1.5 implementation contract](docs/v1.5-spec.md).
+Development branch: `release/v1.5`, based on published v1.4.0. All four lifecycle commands are implemented and development-tested. Listing is metadata-only; check/diff validate complete chains. The new shared ledger bounds aggregate work across branches. See the [v1.5 implementation contract](docs/v1.5-spec.md) and [development evidence](docs/v1.5-validation.md).
 
 Build on the accepted v1.3 snapshot format and v1.4 milestone. Extend the backup module without automatic deletion or changes to existing immutable snapshots.
 
 - `zipit backup list`: enumerate snapshots in an explicitly selected repository; display snapshot identity, predecessor/chain relationships and available metadata. Report invalid or incomplete chains separately; never infer completeness from filenames.
 - `zipit backup check`: validate a selected snapshot and its complete predecessor chain, including manifest/schema, content identities and stored payload hashes, without restoring or modifying any file.
 - `zipit backup diff`: compare two explicitly identified, validated snapshot states and classify added, modified, removed and unchanged relative paths using content hashes. Treat rename inference as optional and clearly labeled rather than inventing history.
-- Backup consolidation: create a new independent full baseline from a verified selected snapshot, without changing or removing its predecessors. Select explicit command syntax during design; publish only after full verification and prove that its independent restore reproduces the selected state.
+- `zipit backup consolidate SNAPSHOT --to DIRECTORY`: create a new independent full baseline from a verified selected snapshot, without changing or removing its predecessors. Stream directly into a verified ZIP; independent v1.4 restore from a v1.5 consolidation passed in development. See [v1.5 evidence](docs/v1.5-validation.md).
 
 ### v1.5 acceptance
 
