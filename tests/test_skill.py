@@ -335,14 +335,19 @@ class SkillOperations(unittest.TestCase):
         self.assertEqual({p.relative_to(fixture).as_posix(): p.read_bytes() for p in fixture.rglob('*') if p.is_file()}, original)
 
     def test_current_skill_studio_distribution(self):
-        fixture = ROOT / 'skills/zipit'
+        self.assert_studio_distribution(ROOT / 'tests/fixtures/zipit-v2.1.0/zipit', '2.1.0')
+
+    def test_v22_skill_studio_distribution(self):
+        self.assert_studio_distribution(ROOT / 'skills/zipit', '2.2.0')
+
+    def assert_studio_distribution(self, fixture, version):
         original = {p.relative_to(fixture).as_posix(): p.read_bytes()
                     for p in fixture.rglob('*') if p.is_file()}
         source = self.base / 'zipit'
         shutil.copytree(fixture, source)
         self.assertEqual(original['LICENSE'], (ROOT / 'LICENSE').read_bytes())
         metadata, _, _ = skill.parse_skill(original['SKILL.md'], 'zipit', self.backend)
-        self.assertEqual(metadata['metadata']['version'], '2.1.0')
+        self.assertEqual(metadata['metadata']['version'], version)
         preview, _ = self.invoke('skill', 'pack', source, '--profile', 'studio', '--dry-run')
         self.assertIn('studio-development-material', preview)
         self.assertFalse((self.base / 'zipit.skill').exists())
@@ -353,6 +358,8 @@ class SkillOperations(unittest.TestCase):
         expected = {k: v for k, v in original.items() if not k.startswith('tests/')}
         self.assertEqual(actual, expected)
         self.assertIn('references/skill-packaging.md', actual)
+        if version == '2.2.0':
+            self.assertIn('references/lifecycle.md', actual)
         checked, _ = self.invoke('skill', 'check', target, '--profile', 'studio')
         self.assertEqual(next(x for x in preview.splitlines() if x.startswith('Content SHA-256:')),
                          next(x for x in checked.splitlines() if x.startswith('Content SHA-256:')))
@@ -361,12 +368,34 @@ class SkillOperations(unittest.TestCase):
 
     def test_current_skill_trigger_fixture_preserves_historical_cases(self):
         original = json.loads((ROOT / 'tests/fixtures/zipit-v2.0.1/zipit/tests/trigger-eval.json').read_text(encoding='utf-8'))
-        current = json.loads((ROOT / 'skills/zipit/tests/trigger-eval.json').read_text(encoding='utf-8'))
+        current = json.loads((ROOT / 'tests/fixtures/zipit-v2.1.0/zipit/tests/trigger-eval.json').read_text(encoding='utf-8'))
         self.assertEqual(current['cases'][:len(original['cases'])], original['cases'])
         self.assertEqual(len(current['cases']), 38)
         self.assertEqual(len({case['id'] for case in current['cases']}), 38)
         self.assertEqual([case['should_trigger'] for case in current['cases'][28:]],
                          [True] * 7 + [False] * 3)
+
+    def test_v21_frozen_blobs_and_v22_trigger_prefix(self):
+        fixture = ROOT / 'tests/fixtures/zipit-v2.1.0/zipit'
+        pinned = {
+            'LICENSE': '54b69c48aa662ed1281b8fcaf3c204f136297493',
+            'SKILL.md': '73d344d3790ef9b50993b37760845af3a25bcd2f',
+            'agents/openai.yaml': '4f0d16e5fd43f92e95154356bb8d3c39a3579a58',
+            'references/backup.md': '26281c51273b893e84194d553fe8b1bec99b25a1',
+            'references/cli-contract.md': '78617da687527c0c969095e990c5e05f6c56755d',
+            'references/framework.md': '3796e11f36935338da88d7b943f710e7b79d2769',
+            'references/host.md': '400821228e556e97f16899cc181fb26f7e96661e',
+            'references/skill-packaging.md': '0ba854740d9303aec4b7e479fa6dcfe741839b81',
+            'tests/trigger-eval.json': 'bbebd031b4486cf397a6b558047111ad186c14ad',
+        }
+        self.assertEqual({p.relative_to(fixture).as_posix(): blob(p.read_bytes())
+                          for p in fixture.rglob('*') if p.is_file()}, pinned)
+        previous = json.loads((fixture / 'tests/trigger-eval.json').read_text(encoding='utf-8'))
+        current = json.loads((ROOT / 'skills/zipit/tests/trigger-eval.json').read_text(encoding='utf-8'))
+        self.assertEqual(current['cases'][:38], previous['cases'])
+        self.assertEqual(len({case['id'] for case in current['cases']}), 48)
+        self.assertEqual(len(current['cases']), 48)
+        self.assertEqual([case['should_trigger'] for case in current['cases'][38:]], [True] * 8 + [False] * 2)
 
     def test_studio_referenced_exclusion_fails(self):
         self.framework()

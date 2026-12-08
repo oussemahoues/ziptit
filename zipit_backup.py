@@ -186,7 +186,13 @@ def inspect_snapshot(core, path, identity, expected_source=None, ledger=None):
                 raise zipfile.BadZipFile('Missing ZIP end record')
             ledger.charge(central=end[zipfile._ECD_SIZE])
         with core.bounded_zip(raw) as archive:
+            if ledger is not None:
+                # Charge attempted archive metadata even when later validation fails.
+                infos = archive.infolist()
+                ledger.charge(sum(i.file_size for i in infos), len(infos))
             total, count, nodes, ratio, encrypted, _ = core.archive_summary(archive, extract=True)
+            if ledger is not None:
+                ledger.charge(count=max(0, nodes - count), ratio=ratio)
             if encrypted:
                 raise ValueError('Encrypted backup chains are not supported')
             infos = archive.infolist()
@@ -194,7 +200,7 @@ def inspect_snapshot(core, path, identity, expected_source=None, ledger=None):
                     infos[0].compress_type != zipfile.ZIP_STORED):
                 raise ValueError('Missing, oversized or non-STORE snapshot manifest')
             if ledger is not None:
-                ledger.charge(total, max(count, nodes), infos[0].file_size, ratio=ratio)
+                ledger.charge(manifests=infos[0].file_size)
             buf = io.BytesIO()
             core.read_entry(archive, infos[0], buf)
             raw_manifest = buf.getvalue()
@@ -528,8 +534,24 @@ class LifecycleStop(ValueError):
     """Invocation-wide refusal, never a per-snapshot listing error."""
 
 
+def local_drive(path):
+    if path.drive and (len(path.drive) != 2 or not path.drive[0].isascii() or
+                       not path.drive[0].isalpha() or path.drive[1] != ':' or not path.is_absolute()):
+        raise ValueError('Select a local absolute drive path, not UNC, device or drive-relative syntax')
+
+
 def lifecycle_path(value, category):
-    path = Path(value).expanduser().absolute()
+    path = Path(value)
+    local_drive(path)
+    path = path.expanduser().absolute()
+    local_drive(path)
+    if os.name == 'nt':
+        import ctypes
+        drive_type = ctypes.windll.kernel32.GetDriveTypeW
+        drive_type.argtypes = [ctypes.c_wchar_p]
+        drive_type.restype = ctypes.c_uint
+        if drive_type(str(path.anchor)) == 4:  # DRIVE_REMOTE
+            raise ValueError('Network drives are outside the local lifecycle scope')
     if '..' in path.parts:
         raise ValueError('Select a path without parent-directory components')
     current = Path(path.anchor)
@@ -767,6 +789,8 @@ def consolidate(core, ledger, records, args, saved):
             stage = Path(raw.name)
             info = os.fstat(raw.fileno())
             owned = (info.st_dev, info.st_ino)
+            if not info.st_ino:
+                raise ValueError('Stage file identity unavailable')
             with contextlib.ExitStack() as stack:
                 opened = {}
                 streams = {}
@@ -822,11 +846,16 @@ def consolidate(core, ledger, records, args, saved):
             raw.flush()
             os.fsync(raw.fileno())
         lifecycle_path(stage, 'file')
+        if core.source_identity(stage)[:2] != owned:
+            raise ValueError('Stage identity changed before verification')
         staged = inspect_snapshot(core, stage, identity, ledger=ledger)
+        if staged['stamp'][:2] != owned:
+            raise ValueError('Stage identity changed before verification')
         if staged['doc'] != doc or staged['mapping'] != mapping:
             raise ValueError('Consolidated snapshot differs from selected logical state')
         validate_transition(staged, None, staged)
         verify_payload(core, staged, core.ReadBudget())
+        core.desktop.checkpoint('Publishing verified independent baseline')
         ledger.recheck()
         lifecycle_path(repository, 'dir')
         core.check_source(repository, parent_stamp)
@@ -834,7 +863,6 @@ def consolidate(core, ledger, records, args, saved):
         core.check_source(stage, staged['stamp'])
         if core.load_settings() != saved:
             raise ValueError('Settings changed during consolidation')
-        core.desktop.checkpoint('Publishing verified independent baseline')
         core.publish_noreplace(stage, target)
         stage = None
     finally:

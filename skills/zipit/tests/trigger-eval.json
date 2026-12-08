@@ -194,6 +194,56 @@
       "id": "T38",
       "should_trigger": false,
       "query": "Package this Skill with 7-Zip instead of zipit."
+    },
+    {
+      "id": "T39",
+      "should_trigger": true,
+      "query": "Use zipit to list the snapshots in my backup repository."
+    },
+    {
+      "id": "T40",
+      "should_trigger": true,
+      "query": "Use zipit to check this snapshot and all its predecessors without restoring."
+    },
+    {
+      "id": "T41",
+      "should_trigger": true,
+      "query": "Use zipit to compare these two backup snapshots."
+    },
+    {
+      "id": "T42",
+      "should_trigger": true,
+      "query": "Use zipit to consolidate this backup chain into a fresh baseline."
+    },
+    {
+      "id": "T43",
+      "should_trigger": true,
+      "query": "Use zipit backup list on my installed zipit 1.4.0."
+    },
+    {
+      "id": "T44",
+      "should_trigger": true,
+      "query": "Use zipit to consolidate my snapshot, but keep the saved encryption requirement."
+    },
+    {
+      "id": "T45",
+      "should_trigger": true,
+      "query": "Use zipit to verify the snapshot whose metadata listing succeeded."
+    },
+    {
+      "id": "T46",
+      "should_trigger": true,
+      "query": "Use zipit to compare snapshots with different source scopes."
+    },
+    {
+      "id": "T47",
+      "should_trigger": false,
+      "query": "Develop a new backup lifecycle subcommand in zipit source code."
+    },
+    {
+      "id": "T48",
+      "should_trigger": false,
+      "query": "Create a conceptual backup retention policy without running zipit."
     }
   ]
 }

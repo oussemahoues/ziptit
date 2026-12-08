@@ -1,4 +1,4 @@
 interface:
   display_name: "Zipit"
-  short_description: "Safely package files and Agent Skills; inspect, back up, restore"
+  short_description: "Safely package files and Skills; inspect and manage backups"
   default_prompt: "Use zipit on the authorized host, negotiate installed capabilities, and report verified results or explicit blockers."

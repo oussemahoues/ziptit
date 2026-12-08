@@ -3,6 +3,8 @@ include LICENSE install.ps1 zipit.cmd validate_release.py
 include skills/zipit/SKILL.md
 include skills/zipit/LICENSE
 include skills/zipit/references/skill-packaging.md
+include skills/zipit/references/lifecycle.md
+recursive-include tests/fixtures/zipit-v2.1.0/zipit *.md *.yaml *.json LICENSE
 recursive-include tests/fixtures/zipit-v2.0.1/zipit *.md *.yaml *.json
 include skills/zipit/agents/openai.yaml
 include skills/zipit/references/backup.md

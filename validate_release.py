@@ -41,6 +41,7 @@ def main():
         'test_v15.LifecycleTests.test_lifecycle_refuses_redirected_ancestor': 'symlinks unavailable',
     }
     if sys.platform != 'win32':
+        allowed['test_v15_audit.LifecycleAuditTests.test_windows_lifecycle_junction_refusal'] = 'native Windows lifecycle junction test'
         allowed['test_skill.SkillOperations.test_windows_junction_refusal'] = 'native Windows junction test'
         allowed['test_scope_guard.ScopeGuardTests.test_windows_root_output_on_same_drive_rejected'] = 'native Windows drive destination test'
     unexpected = []
@@ -48,7 +49,7 @@ def main():
         if allowed.get(test.id()) != reason:
             unexpected.append(test.id())
         print(f'SKIP: {test.id()} ({reason})', file=sys.stderr)
-    if unexpected or not result.wasSuccessful() or result.testsRun < 255:
+    if unexpected or not result.wasSuccessful() or result.testsRun < 262:
         print('LOCAL RELEASE GATE FAILED', file=sys.stderr)
         return 1
     print('LOCAL RELEASE GATE PASSED for this host; desktop and other-platform checks remain separate.')

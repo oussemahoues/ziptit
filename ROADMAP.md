@@ -18,7 +18,8 @@ Released on `main` at commit `61c564e9cb60195e05e8952f8e61a72ab6d866da`. Include
 | Agent Skill v2.0.1 | Behavior accepted within tested explicit-application scope | Static review, 21 development sandbox checks and 9/9 independent Antigravity cases passed. ChatGPT consumer import and activation deferred by owner. Skill version is independent of CLI version. |
 | v1.4.0 | Published stable | Standard and Studio; strict Windows gate passed (231 total, 229 passed, two permitted skips), four pip installation combinations, independent Skill behavior and final distribution checks passed. Native manual installer acceptance explicitly deferred. Published at the authorized v1.4.0 tag. |
 | Agent Skill v2.1.0 | Behavior accepted within tested explicit-application scope | Updated v1.4 guidance, licensed self-export, 8/8 development cases and 8/8 independent explicit-application cases on unchanged source. Historical v2.0.1 fixture preserved. |
-| v1.5.0 | Development candidate | List/check/diff and independent consolidation implemented; 255 tests, 242 passed, 13 environment skips; cross-version schema-1 restore and private builds verified. Portable Skill revision and native acceptance pending. |
+| v1.5.0 | Audited development candidate | Lifecycle implementation repaired and tested; 262 tests, 248 passed, 14 environment skips; final private builds and cross-version schema-1 restore verified. Native acceptance pending. |
+| Agent Skill v2.2.0 | Development candidate | Lifecycle guidance and licensed self-export verified; both historical fixtures preserved. Independent explicit-application behavior pending. |
 | v1.6.0 | Planned | Encrypted incremental backup and restore. |
 
 The owner accepted v1.4 Windows local NTFS and validated isolated pip installation scope, and explicitly deferred native manual installer acceptance. All applicable technical gates are complete. Preserve the verified distribution artifacts and obtain approval of the exact release commit before promotion/tag. Git refs and releases establish publication state; keep the previous stable v1.3.0 tag and historical branches unchanged. Additional network storage and native Linux/macOS remain deferred. No hosted CI dependency.
@@ -103,7 +104,7 @@ Archive layout: one enclosing folder named for the validated Skill slug, with `S
 
 ## v1.5 — Backup lifecycle management (development)
 
-Development branch: `release/v1.5`, based on published v1.4.0. All four lifecycle commands are implemented and development-tested. Listing is metadata-only; check/diff validate complete chains. The new shared ledger bounds aggregate work across branches. See the [v1.5 implementation contract](docs/v1.5-spec.md) and [development evidence](docs/v1.5-validation.md).
+Development branch: `release/v1.5`, based on published v1.4.0. All four lifecycle commands are implemented, audited and development-tested. Aggregate rejection accounting, stage ownership and final identity-check ordering were repaired. The active Skill v2.2.0 is structurally checked; native and independent behavior acceptance remain separate. Listing is metadata-only; check/diff validate complete chains. The new shared ledger bounds aggregate work across branches. See the [v1.5 implementation contract](docs/v1.5-spec.md) and [development evidence](docs/v1.5-validation.md).
 
 Build on the accepted v1.3 snapshot format and v1.4 milestone. Extend the backup module without automatic deletion or changes to existing immutable snapshots.
 
